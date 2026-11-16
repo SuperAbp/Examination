@@ -1,0 +1,12 @@
+.import-tips-list {
+    padding-left: 1.25rem;
+    margin: 0;
+}
+
+.import-tips-list li {
+    margin-bottom: .5rem;
+}
+
+.import-tips-list li:last-child {
+    margin-bottom: 0;
+}

@@ -30,6 +30,16 @@
 }
 else
 {
+    <MudGrid Spacing="3">
+        @if (IsFixed)
+        {
+            <MudItem xs="12" md="3">
+                <div class="question-nav-wrapper">
+                    <QuestionNumberNav Sections="@GetQuestionNumberSections()" />
+                </div>
+            </MudItem>
+        }
+        <MudItem xs="12" md="@(IsFixed ? 9 : 12)">
     <MudCard Elevation="0" Class="mb-3">
         <MudCardHeader>
             <CardHeaderContent>
@@ -114,7 +124,7 @@ else
                 {
                     var questionIdx = questionIndex;
                     var question = section.Questions[questionIndex];
-                    <MudPaper Class="pa-3 mt-3" Outlined="true">
+                    <MudPaper id="@question.QuestionId" Class="pa-3 mt-3" Outlined="true">
                         <MudStack Row AlignItems="AlignItems.Start" Spacing="2" Wrap="Wrap.Wrap">
                             <MudStack Spacing="1" Class="flex-grow-1" Style="min-width: 300px;">
                                 <MudText Typo="Typo.subtitle1" Style="font-weight: 500;">@(questionIdx + 1)、@(question.Detail?.Content)</MudText>
@@ -204,6 +214,8 @@ else
             @L["Submit"]
         </MudButton>
     </MudStack>
+        </MudItem>
+    </MudGrid>
 }
 
 @code {
@@ -343,6 +355,16 @@ questionTypes = await OptionAppService.GetQuestionTypes();
     private int GetSectionQuestionCount(PaperSectionEditModel section)
     {
         return IsFixed ? section.Questions.Count : section.Rules.Sum(r => r.Count);
+    }
+
+    private IReadOnlyList<QuestionNumberSection> GetQuestionNumberSections()
+    {
+        return sections
+            .Select(section => new QuestionNumberSection(
+                section.Title,
+                section.Questions.Count * section.ScoreEach,
+                section.Questions.Select(question => new QuestionNumberItem(question.QuestionId, question.Score)).ToList()))
+            .ToList();
     }
 
     private async Task SelectQuestionsAsync(int sectionIndex)

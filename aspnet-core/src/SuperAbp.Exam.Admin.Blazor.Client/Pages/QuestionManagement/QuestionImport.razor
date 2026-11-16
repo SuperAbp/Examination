@@ -8,6 +8,7 @@
 @inject IQuestionBankAdminAppService QuestionBankAppService
 @inject IOptionAppService OptionAppService
 @inject NavigationManager Navigation
+@inject IDialogService DialogService
 @inject ISnackbar Snackbar
 
 <MudStack Row AlignItems="AlignItems.Center" Spacing="1" Class="mb-4">
@@ -16,6 +17,13 @@
                    aria-label="@L["Back"]"
                    OnClick="GoBackAsync" />
     <MudText Typo="Typo.h4">@L["Import"]</MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Outlined"
+               Color="Color.Primary"
+               StartIcon="@Icons.Material.Filled.HelpOutline"
+               OnClick="ShowTipsAsync">
+        @L["Tips"]
+    </MudButton>
 </MudStack>
 
 <MudCard Elevation="0">
@@ -131,5 +139,11 @@ questionTypes = await OptionAppService.GetQuestionTypes();
     {
         Navigation.NavigateTo("/question-management/questions");
         return Task.CompletedTask;
+    }
+
+    private async Task ShowTipsAsync()
+    {
+        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true };
+        await DialogService.ShowAsync<QuestionImportTipsDialog>(L["Tips"], options);
     }
 }

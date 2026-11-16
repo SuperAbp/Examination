@@ -1,0 +1,43 @@
+@inherits ExamComponentBase
+
+<MudDialog>
+    <DialogContent>
+        <ol class="import-tips-list">
+            @foreach (var tip in Tips)
+            {
+                <li>
+                    <MudText Typo="Typo.body2">@tip</MudText>
+                </li>
+            }
+        </ol>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Outlined"
+                   Color="Color.Primary"
+                   OnClick="Cancel">
+            @L["Close"]
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    private IReadOnlyList<string> Tips =>
+    [
+        L["ImportTipStem"],
+        L["ImportTipOptionCount"],
+        L["ImportTipOptionFormat"],
+        L["ImportTipOptionLine"],
+        L["ImportTipAnswer"],
+        L["ImportTipAnalysis"],
+        L["ImportTipJudge"],
+        L["ImportTipNoExtra"]
+    ];
+
+    private void Cancel()
+    {
+        MudDialog.Cancel();
+    }
+}
