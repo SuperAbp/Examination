@@ -20,55 +20,67 @@
 
 <MudCard Elevation="0">
     <MudCardContent Class="pb-3">
-        <MudStack Row AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
-            <MudTextField @bind-Value="filterContent"
-                          Label="@L["QuestionContent"]"
-                          T="string"
-                          Immediate="true"
-                          OnKeyUp="FilterOnKeyUp"
-                          Style="min-width: 220px;" />
-            <MudSelect @bind-Value="filterQuestionType"
-                       T="int?"
-                       Label="@L["QuestionType"]"
-                       Clearable="true"
-                       CloseOnSelect="true"
-                       Style="min-width: 160px;">
-                @foreach (var questionType in questionTypes)
-                {
-                    <MudSelectItem Value="@((int?)questionType.Key)">@L[$"QuestionType:{questionType.Key}"]</MudSelectItem>
-                }
-            </MudSelect>
-            <MudSelect @bind-Value="filterQuestionBankId"
-                       T="Guid?"
-                       Label="@L["QuestionBank"]"
-                       Clearable="true"
-                       SearchBox="true"
-                       CloseOnSelect="true"
-                       Style="min-width: 200px;">
-                @foreach (var questionBank in questionBanks)
-                {
-                    <MudSelectItem Value="@((Guid?)questionBank.Id)">@questionBank.Title</MudSelectItem>
-                }
-            </MudSelect>
-            <MudSelect @bind-Value="filterKnowledgePointId"
-                       T="Guid?"
-                       Label="@L["KnowledgePoint"]"
-                       Clearable="true"
-                       SearchBox="true"
-                       CloseOnSelect="true"
-                       Style="min-width: 200px;">
-                @foreach (var knowledgePoint in knowledgePointOptions)
-                {
-                    <MudSelectItem Value="@((Guid?)knowledgePoint.Id)">@knowledgePoint.Label</MudSelectItem>
-                }
-            </MudSelect>
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="SearchAsync">
-                @L["Search"]
-            </MudButton>
-            <MudButton Variant="Variant.Outlined" OnClick="ResetAsync">
-                @L["Reset"]
-            </MudButton>
-        </MudStack>
+        <MudGrid Spacing="2">
+            <MudItem xs="12" sm="12" md="6" lg="3">
+                <MudTextField @bind-Value="filterContent"
+                              Label="@L["QuestionContent"]"
+                              T="string"
+                              Immediate="true"
+                              OnKeyUp="FilterOnKeyUp"
+                              Style="width: 100%;" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3" lg="2">
+                <MudSelect @bind-Value="filterQuestionType"
+                           T="int?"
+                           Label="@L["QuestionType"]"
+                           Clearable="true"
+                           CloseOnSelect="true"
+                           Style="width: 100%;">
+                    @foreach (var questionType in questionTypes)
+                    {
+                        <MudSelectItem Value="@((int?)questionType.Key)">@L[$"QuestionType:{questionType.Key}"]</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3" lg="2">
+                <MudSelect @bind-Value="filterQuestionBankId"
+                           T="Guid?"
+                           Label="@L["QuestionBank"]"
+                           Clearable="true"
+                           SearchBox="true"
+                           CloseOnSelect="true"
+                           Style="width: 100%;">
+                    @foreach (var questionBank in questionBanks)
+                    {
+                        <MudSelectItem Value="@((Guid?)questionBank.Id)">@questionBank.Title</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="6" md="6" lg="3">
+                <MudSelect @bind-Value="filterKnowledgePointId"
+                           T="Guid?"
+                           Label="@L["KnowledgePoint"]"
+                           Clearable="true"
+                           SearchBox="true"
+                           CloseOnSelect="true"
+                           Style="width: 100%;">
+                    @foreach (var knowledgePoint in knowledgePointOptions)
+                    {
+                        <MudSelectItem Value="@((Guid?)knowledgePoint.Id)">@knowledgePoint.Label</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="6" md="6" lg="2">
+                <MudStack Row Spacing="1" AlignItems="AlignItems.Center" Justify="Justify.FlexStart" Style="height: 100%;">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="SearchAsync">
+                        @L["Search"]
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined" OnClick="ResetAsync">
+                        @L["Reset"]
+                    </MudButton>
+                </MudStack>
+            </MudItem>
+        </MudGrid>
         <MudStack Row Spacing="1" Class="mt-3">
             @if (CanImport)
             {

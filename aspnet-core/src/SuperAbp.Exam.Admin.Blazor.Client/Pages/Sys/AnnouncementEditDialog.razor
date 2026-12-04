@@ -20,14 +20,10 @@
                           Label="@L["Title"]" />
             <RichTextEditor @bind-Value="Content" Height="400" />
             <MudStack Row Spacing="2">
-                <MudTextField @bind-Value="ScheduledPublishTime"
-                              T="DateTime?"
-                              Label="@L["ScheduledPublishTime"]"
-                              InputType="InputType.DateTimeLocal" />
-                <MudTextField @bind-Value="ScheduledExpirationTime"
-                              T="DateTime?"
-                              Label="@L["ScheduledExpirationTime"]"
-                              InputType="InputType.DateTimeLocal" />
+                <DateTimePicker @bind-Value="ScheduledPublishTime"
+                                Label="@L["ScheduledPublishTime"]" />
+                <DateTimePicker @bind-Value="ScheduledExpirationTime"
+                                Label="@L["ScheduledExpirationTime"]" />
             </MudStack>
             <MudNumericField @bind-Value="Sort"
                              T="int"

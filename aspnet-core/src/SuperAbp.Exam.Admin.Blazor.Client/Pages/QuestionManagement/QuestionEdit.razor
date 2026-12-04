@@ -33,11 +33,9 @@ else
             <MudStack Spacing="3" Style="max-width: 960px;">
                 <MudStack Row Spacing="3">
                     <MudSelect T="int?"
-                               Value="questionType"
-                               ValueChanged="OnQuestionTypeChanged"
+                               @bind-Value="SelectedQuestionType"
                                Label="@L["QuestionType"]"
                                Disabled="IsEditMode"
-                               Clearable="!IsEditMode"
                                CloseOnSelect="true"
                                Style="min-width: 220px;">
                         @foreach (var type in questionTypes)
@@ -64,6 +62,7 @@ else
                 <MudSelect T="Guid"
                            MultiSelection="true"
                            @bind-SelectedValues="selectedKnowledgePointIds"
+                           ToStringFunc="@KnowledgePointToString"
                            Label="@L["KnowledgePoint"]">
                     @foreach (var knowledgePoint in knowledgePointOptions)
                     {
@@ -201,6 +200,19 @@ else
     private string content = string.Empty;
     private string? analysis;
     private int? questionType;
+    private int? SelectedQuestionType
+    {
+        get => questionType;
+        set
+        {
+            if (questionType == value) { return; }
+            questionType = value;
+            if (IsEditMode) { return; }
+            if (value.HasValue) { ResetOptionsForType(value.Value); }
+            else { options.Clear(); }
+        }
+    }
+
     private Guid? questionBankId;
     private bool fixedOrder = true;
     private int requiredAnswerCount = 1;
@@ -266,26 +278,6 @@ questionTypes = await OptionAppService.GetQuestionTypes();
         {
             ResetOptionsForType(editor.QuestionType);
         }
-    }
-
-    private void OnQuestionTypeChanged(int? value)
-    {
-        if (IsEditMode || questionType == value)
-        {
-            return;
-        }
-
-        questionType = value;
-        if (value.HasValue)
-        {
-            ResetOptionsForType(value.Value);
-        }
-        else
-        {
-            options.Clear();
-        }
-
-        StateHasChanged();
     }
 
     private void ResetOptionsForType(int type)
@@ -489,6 +481,11 @@ questionTypes = await OptionAppService.GetQuestionTypes();
         }
 
         return result;
+    }
+
+    private string KnowledgePointToString(Guid id)
+    {
+        return knowledgePointOptions.FirstOrDefault(option => option.Id == id)?.Label.Trim() ?? id.ToString();
     }
 
     private sealed record KnowledgePointOption(Guid Id, string Label);

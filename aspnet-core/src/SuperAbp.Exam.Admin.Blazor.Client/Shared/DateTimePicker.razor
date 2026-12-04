@@ -1,0 +1,145 @@
+<MudInput T="string"
+          Text="@DisplayText"
+          Label="@Label"
+          ReadOnly="true"
+          Disabled="Disabled"
+          Clearable="true"
+          OnClearButtonClick="ClearAsync"
+          Adornment="Adornment.End"
+          AdornmentIcon="@Icons.Material.Filled.Event"
+          IconSize="Size.Small"
+          OnAdornmentClick="ToggleOpen">
+    <ChildContent>
+        <div class="mud-select-input" style="cursor: pointer;" @onclick="ToggleOpen">
+            @(string.IsNullOrEmpty(DisplayText) ? "\u00A0" : DisplayText)
+        </div>
+    </ChildContent>
+</MudInput>
+
+<MudOverlay Visible="pickerOpen"
+            AutoClose="true"
+            Style="background-color: transparent;"
+            OnClosed="ClosePicker" />
+
+<MudPopover Open="pickerOpen"
+            AnchorOrigin="Origin.BottomLeft"
+            TransformOrigin="Origin.TopLeft">
+    <MudStack Row Spacing="2" AlignItems="AlignItems.Start" Class="pa-2">
+        <MudDatePicker T="DateTime?"
+                       PickerVariant="PickerVariant.Static"
+                       Value="_date"
+                       ValueChanged="OnDateChanged"
+                       MinDate="MinDate" />
+        <MudTimePicker T="DateTime?"
+                       PickerVariant="PickerVariant.Static"
+                       TimeFormat="HH:mm"
+                       Value="_time"
+                       ValueChanged="OnTimeChanged" />
+    </MudStack>
+</MudPopover>
+
+@code {
+    [Parameter]
+    public DateTime? Value { get; set; }
+
+    [Parameter]
+    public EventCallback<DateTime?> ValueChanged { get; set; }
+
+    [Parameter]
+    public string? Label { get; set; }
+
+    [Parameter]
+    public DateTime? MinDate { get; set; }
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter]
+    public string DateFormat { get; set; } = "yyyy-MM-dd HH:mm";
+
+    private bool pickerOpen;
+    private DateTime? _current;
+    private DateTime? _date;
+    private DateTime? _time;
+
+    private string DisplayText => _current?.ToString(DateFormat) ?? string.Empty;
+
+    protected override void OnParametersSet()
+    {
+        _current = Value;
+    }
+
+    private void ToggleOpen()
+    {
+        if (Disabled)
+        {
+            return;
+        }
+
+        if (pickerOpen)
+        {
+            pickerOpen = false;
+            return;
+        }
+
+        _date = _current?.Date ?? DateTime.Today;
+        _time = _current ?? DateTime.Today;
+        pickerOpen = true;
+    }
+
+    private void ClosePicker()
+    {
+        pickerOpen = false;
+    }
+
+    private DateTime? Combine()
+    {
+        return _date.HasValue && _time.HasValue
+            ? _date.Value.Date + _time.Value.TimeOfDay
+            : null;
+    }
+
+    private async Task CommitAsync()
+    {
+        _current = Combine();
+        if (ValueChanged.HasDelegate)
+        {
+            await ValueChanged.InvokeAsync(_current);
+        }
+
+        StateHasChanged();
+    }
+
+    private async Task OnDateChanged(DateTime? date)
+    {
+        _date = date;
+        if (date.HasValue && !_time.HasValue)
+        {
+            _time = date.Value.Date;
+        }
+
+        await CommitAsync();
+    }
+
+    private async Task OnTimeChanged(DateTime? time)
+    {
+        _time = time;
+        await CommitAsync();
+    }
+
+    private async Task ClearAsync(MouseEventArgs args)
+    {
+        if (Disabled)
+        {
+            return;
+        }
+
+        _current = null;
+        if (ValueChanged.HasDelegate)
+        {
+            await ValueChanged.InvokeAsync(_current);
+        }
+
+        StateHasChanged();
+    }
+}

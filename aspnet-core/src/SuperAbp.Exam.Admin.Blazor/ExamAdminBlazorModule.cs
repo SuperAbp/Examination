@@ -100,7 +100,7 @@ public class ExamAdminBlazorModule : AbpModule
         ConfigureBundles();
         ConfigureVirtualFileSystem(hostingEnvironment);
         ConfigureSwaggerServices(context.Services);
-        //ConfigureAutoApiControllers();
+        ConfigureAutoApiControllers();
         ConfigureBlazorise(context);
         ConfigureRouter(context);
         ConfigureMenu(context);

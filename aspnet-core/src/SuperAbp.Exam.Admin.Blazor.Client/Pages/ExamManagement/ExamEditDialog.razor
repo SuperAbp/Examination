@@ -86,20 +86,14 @@
                                      Disabled="!CanSave" />
                 </MudStack>
                 <MudStack Row Spacing="3">
-                    <MudDatePicker @bind-Value="StartTime"
-                                   T="DateTime?"
-                                   Label="@L["StartTime"]"
-                                   EnableTimePicker="true"
-                                   DateFormat="yyyy-MM-dd HH:mm"
-                                   MinDate="minimumStartTime"
-                                   Disabled="!CanSave" />
-                    <MudDatePicker @bind-Value="EndTime"
-                                   T="DateTime?"
-                                   Label="@L["EndTime"]"
-                                   EnableTimePicker="true"
-                                   DateFormat="yyyy-MM-dd HH:mm"
-                                   MinDate="minimumStartTime"
-                                   Disabled="!CanSave" />
+                    <DateTimePicker @bind-Value="StartTime"
+                                    Label="@L["StartTime"]"
+                                    MinDate="minimumStartTime"
+                                    Disabled="!CanSave" />
+                    <DateTimePicker @bind-Value="EndTime"
+                                    Label="@L["EndTime"]"
+                                    MinDate="minimumStartTime"
+                                    Disabled="!CanSave" />
                 </MudStack>
             </MudStack>
         }
