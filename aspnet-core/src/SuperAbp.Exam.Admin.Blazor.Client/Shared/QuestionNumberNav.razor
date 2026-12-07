@@ -11,7 +11,7 @@
                 <div class="section-header">
                     <MudText Typo="Typo.h6">@section.Title</MudText>
                     <MudText Typo="Typo.body2" Class="mud-text-secondary">
-                        @L["TotalScore{0}", section.TotalScore?.ToString() ?? "0"]
+                        @L["TotalScore{0}", section.TotalScore?.ToString("0.##") ?? "0"]
                     </MudText>
                 </div>
                 <div class="question-numbers">

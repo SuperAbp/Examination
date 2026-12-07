@@ -132,6 +132,7 @@
                             <MudIconButton Icon="@Icons.Material.Filled.Edit"
                                            Size="Size.Small"
                                            Color="Color.Info"
+                                           aria-label="@L["Edit"]"
                                            OnClick="() => GoToEditAsync(context.Item)" />
                         }
                         @if (CanDelete)
@@ -139,6 +140,7 @@
                             <MudIconButton Icon="@Icons.Material.Filled.Delete"
                                            Size="Size.Small"
                                            Color="Color.Error"
+                                           aria-label="@L["Delete"]"
                                            OnClick="() => DeleteAsync(context.Item)" />
                         }
                     </CellTemplate>
@@ -176,16 +178,25 @@
         CanDelete = (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.Questions.Delete)).Succeeded;
         CanImport = (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.Questions.Import)).Succeeded;
 
-questionTypes = await OptionAppService.GetQuestionTypes();
-        var banks = await QuestionBankAppService.GetListAsync(new GetQuestionBanksInput
-        {
-            SkipCount = 0,
-            MaxResultCount = 100
-        });
-        questionBanks = banks.Items.ToList();
+        var canViewQuestionBanks = (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.QuestionBanks.Default)).Succeeded;
+        var canViewKnowledgePoints = (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.KnowledgePoints.Default)).Succeeded;
 
-        var knowledgePoints = await KnowledgePointAppService.GetAllAsync(new GetKnowledgePointsInput());
-        knowledgePointOptions = FlattenKnowledgePoints(knowledgePoints.Items, 0);
+        questionTypes = await OptionAppService.GetQuestionTypes();
+        if (canViewQuestionBanks)
+        {
+            var banks = await QuestionBankAppService.GetListAsync(new GetQuestionBanksInput
+            {
+                SkipCount = 0,
+                MaxResultCount = 100
+            });
+            questionBanks = banks.Items.ToList();
+        }
+
+        if (canViewKnowledgePoints)
+        {
+            var knowledgePoints = await KnowledgePointAppService.GetAllAsync(new GetKnowledgePointsInput());
+            knowledgePointOptions = FlattenKnowledgePoints(knowledgePoints.Items, 0);
+        }
     }
 
     private async Task<GridData<QuestionListDto>> LoadServerDataAsync(GridState<QuestionListDto> state, CancellationToken cancellationToken)

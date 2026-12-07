@@ -85,6 +85,8 @@ namespace SuperAbp.Exam.Admin.QuestionManagement.Questions
             List<Question> questions = [];
             foreach (QuestionImportModel item in items)
             {
+                int correctCount = item.Answers.Distinct().Count(index => index >= 0 && index < item.Options.Count);
+                ValidationCorrectCountAsync(input.QuestionType, correctCount);
                 Question question = await questionManager.CreateAsync(input.QuestionBankId, QuestionType.FromValue(input.QuestionType), item.Title);
                 question.Analysis = item.Analysis;
 

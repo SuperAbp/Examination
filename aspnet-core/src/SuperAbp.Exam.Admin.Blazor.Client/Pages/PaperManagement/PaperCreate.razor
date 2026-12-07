@@ -1,0 +1,9 @@
+@attribute [Authorize(Policy = ExamPermissions.Papers.Create)]
+@page "/paper-management/papers/create/{PaperType:int}"
+
+<PaperEdit PaperType="PaperType" />
+
+@code {
+    [Parameter]
+    public int PaperType { get; set; }
+}

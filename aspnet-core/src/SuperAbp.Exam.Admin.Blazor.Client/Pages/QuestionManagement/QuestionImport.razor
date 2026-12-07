@@ -1,5 +1,5 @@
 @inherits ExamComponentBase
-@attribute [Authorize(Policy = ExamPermissions.Questions.Default)]
+@attribute [Authorize(Policy = ExamPermissions.Questions.Import)]
 @page "/question-management/questions/import"
 @using SuperAbp.Exam.Admin.QuestionManagement.Questions
 @using SuperAbp.Exam.Admin.QuestionManagement.QuestionBanks
@@ -7,6 +7,8 @@
 @inject IQuestionAdminAppService QuestionAppService
 @inject IQuestionBankAdminAppService QuestionBankAppService
 @inject IOptionAppService OptionAppService
+@inject IAuthorizationService Authorization
+@inject AuthenticationStateProvider AuthenticationStateProvider
 @inject NavigationManager Navigation
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
@@ -26,48 +28,57 @@
     </MudButton>
 </MudStack>
 
-<MudCard Elevation="0">
-    <MudCardContent>
-        <MudStack Spacing="3" Style="max-width: 800px;">
-            <MudSelect @bind-Value="questionBankId"
-                       T="Guid?"
-                       Label="@L["QuestionBank"]"
-                       SearchBox="true"
-                       CloseOnSelect="true">
-                @foreach (var questionBank in questionBanks)
-                {
-                    <MudSelectItem Value="@((Guid?)questionBank.Id)">@questionBank.Title</MudSelectItem>
-                }
-            </MudSelect>
-            <MudSelect @bind-Value="questionType"
-                       T="int?"
-                       Label="@L["QuestionType"]"
-                       Clearable="true"
-                       CloseOnSelect="true">
-                @foreach (var type in questionTypes)
-                {
-                    <MudSelectItem Value="@((int?)type.Key)">@L[$"QuestionType:{type.Key}"]</MudSelectItem>
-                }
-            </MudSelect>
-            <MudTextField @bind-Value="content"
-                          T="string"
-                          Label="@L["QuestionContent"]"
-                          Lines="12" />
-        </MudStack>
-    </MudCardContent>
-    <MudCardActions>
-        <MudSpacer />
-        <MudButton Variant="Variant.Outlined" OnClick="GoBackAsync">@L["Back"]</MudButton>
-        <MudButton Variant="Variant.Filled"
-                   Color="Color.Primary"
-                   Disabled="@submitting"
-                   OnClick="SubmitAsync">
-            @L["Submit"]
-        </MudButton>
-    </MudCardActions>
-</MudCard>
+@if (loading)
+{
+    <MudProgressLinear Indeterminate Color="Color.Primary" />
+}
+else if (isAuthorized)
+{
+    <MudCard Elevation="0">
+        <MudCardContent>
+            <MudStack Spacing="3" Style="max-width: 800px;">
+                <MudSelect @bind-Value="questionBankId"
+                           T="Guid?"
+                           Label="@L["QuestionBank"]"
+                           SearchBox="true"
+                           CloseOnSelect="true">
+                    @foreach (var questionBank in questionBanks)
+                    {
+                        <MudSelectItem Value="@((Guid?)questionBank.Id)">@questionBank.Title</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudSelect @bind-Value="questionType"
+                           T="int?"
+                           Label="@L["QuestionType"]"
+                           Clearable="true"
+                           CloseOnSelect="true">
+                    @foreach (var type in questionTypes)
+                    {
+                        <MudSelectItem Value="@((int?)type.Key)">@L[$"QuestionType:{type.Key}"]</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudTextField @bind-Value="content"
+                              T="string"
+                              Label="@L["QuestionContent"]"
+                              Lines="12" />
+            </MudStack>
+        </MudCardContent>
+        <MudCardActions>
+            <MudSpacer />
+            <MudButton Variant="Variant.Outlined" OnClick="GoBackAsync">@L["Back"]</MudButton>
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       Disabled="@submitting"
+                       OnClick="SubmitAsync">
+                @L["Submit"]
+            </MudButton>
+        </MudCardActions>
+    </MudCard>
+}
 
 @code {
+    private bool loading = true;
+    private bool isAuthorized;
     private bool submitting;
     private Guid? questionBankId;
     private int? questionType;
@@ -78,13 +89,32 @@
 
     protected override async Task OnInitializedAsync()
     {
-questionTypes = await OptionAppService.GetQuestionTypes();
-        var banks = await QuestionBankAppService.GetListAsync(new GetQuestionBanksInput
+        try
         {
-            SkipCount = 0,
-            MaxResultCount = 100
-        });
-        questionBanks = banks.Items.ToList();
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            isAuthorized = (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.Questions.Import)).Succeeded;
+            if (!isAuthorized)
+            {
+                Navigation.NavigateTo("/Account/AccessDenied", forceLoad: true);
+                return;
+            }
+
+            questionTypes = await OptionAppService.GetQuestionTypes();
+
+            if ((await Authorization.AuthorizeAsync(authState.User, ExamPermissions.QuestionBanks.Default)).Succeeded)
+            {
+                var banks = await QuestionBankAppService.GetListAsync(new GetQuestionBanksInput
+                {
+                    SkipCount = 0,
+                    MaxResultCount = 100
+                });
+                questionBanks = banks.Items.ToList();
+            }
+        }
+        finally
+        {
+            loading = false;
+        }
     }
 
     private async Task SubmitAsync()

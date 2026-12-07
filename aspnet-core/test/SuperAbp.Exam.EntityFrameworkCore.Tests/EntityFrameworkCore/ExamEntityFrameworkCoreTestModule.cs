@@ -1,4 +1,5 @@
-﻿using Microsoft.Data.Sqlite;
+﻿using System;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -46,13 +47,14 @@ public class ExamEntityFrameworkCoreTestModule : AbpModule
 
     private void ConfigureInMemorySqlite(IServiceCollection services)
     {
-        _sqliteConnection = CreateDatabaseAndGetConnection();
+        var connectionString = $"Data Source=ExamEfCoreTest_{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
+        _sqliteConnection = CreateDatabaseAndGetConnection(connectionString);
 
         services.Configure<AbpDbContextOptions>(options =>
         {
             options.Configure(context =>
             {
-                context.DbContextOptions.UseSqlite(_sqliteConnection);
+                context.DbContextOptions.UseSqlite(connectionString);
             });
         });
     }
@@ -62,13 +64,13 @@ public class ExamEntityFrameworkCoreTestModule : AbpModule
         _sqliteConnection?.Dispose();
     }
 
-    private static SqliteConnection CreateDatabaseAndGetConnection()
+    private static SqliteConnection CreateDatabaseAndGetConnection(string connectionString)
     {
-        var connection = new SqliteConnection("Data Source=:memory:");
+        var connection = new SqliteConnection(connectionString);
         connection.Open();
 
         var options = new DbContextOptionsBuilder<ExamDbContextInUnitTest>()
-            .UseSqlite(connection)
+            .UseSqlite(connectionString)
             .Options;
 
         using (var context = new ExamDbContextInUnitTest(options))

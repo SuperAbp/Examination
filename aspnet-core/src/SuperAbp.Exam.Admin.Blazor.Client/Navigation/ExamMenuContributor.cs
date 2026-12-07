@@ -122,7 +122,7 @@ public class ExamMenuContributor : IMenuContributor
             ExamMenus.SystemNotifications,
             l["Menu:Notifications"],
             "/sys/notifications"
-        ).RequirePermissions(ExamPermissions.Notifications.Default));
+        ).RequireAuthenticated());
         context.Menu.AddItem(system);
 
         if (MultiTenancyConsts.IsEnabled)
@@ -137,19 +137,19 @@ public class ExamMenuContributor : IMenuContributor
         administration.SetSubItemOrder(SettingManagementMenus.GroupName, 3);
     }
 
-    private async Task ConfigureUserMenuAsync(MenuConfigurationContext context)
+    private Task ConfigureUserMenuAsync(MenuConfigurationContext context)
     {
-        if (OperatingSystem.IsBrowser())
-        {
-            //Blazor wasm menu items
-            var authServerUrl = _configuration["AuthServer:Authority"] ?? "";
-            var accountResource = context.GetLocalizer<AccountResource>();
-            context.Menu.AddItem(new ApplicationMenuItem("Account.Manage", accountResource["MyAccount"], $"{authServerUrl.EnsureEndsWith('/')}Account/Manage", icon: "fa fa-cog", order: 900, target: "_blank").RequireAuthenticated());
-        }
-        else
-        {
-            //Blazor server menu items
-        }
-        await Task.CompletedTask;
+        var authServerUrl = _configuration["AuthServer:Authority"] ?? "";
+        var accountResource = context.GetLocalizer<AccountResource>();
+        context.Menu.AddItem(new ApplicationMenuItem(
+            "Account.Manage",
+            accountResource["MyAccount"],
+            $"{authServerUrl.EnsureEndsWith('/')}Account/Manage",
+            icon: "fa fa-cog",
+            order: 900,
+            target: "_blank"
+        ).RequireAuthenticated());
+
+        return Task.CompletedTask;
     }
 }

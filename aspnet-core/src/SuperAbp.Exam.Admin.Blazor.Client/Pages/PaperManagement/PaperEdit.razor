@@ -1,17 +1,17 @@
 @inherits ExamComponentBase
-@attribute [Authorize(Policy = ExamPermissions.Papers.Default)]
-@page "/paper-management/papers/create/{PaperType:int}"
-@page "/paper-management/papers/edit/{PaperId:guid}/{PaperType:int}"
 @using SuperAbp.Exam.Admin.PaperManagement.Papers
 @using SuperAbp.Exam.Admin.QuestionManagement.Questions
 @using SuperAbp.Exam.Admin.QuestionManagement.QuestionBanks
 @using SuperAbp.Exam.Admin.KnowledgePoints
 @using SuperAbp.Exam.Options
+@using PaperTypeEnum = SuperAbp.Exam.PaperManagement.Papers.PaperType
 @inject IPaperAdminAppService PaperAppService
 @inject IQuestionAdminAppService QuestionAppService
 @inject IQuestionBankAdminAppService QuestionBankAppService
 @inject IKnowledgePointAdminAppService KnowledgePointAppService
 @inject IOptionAppService OptionAppService
+@inject IAuthorizationService Authorization
+@inject AuthenticationStateProvider AuthenticationStateProvider
 @inject NavigationManager Navigation
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
@@ -28,7 +28,7 @@
 {
     <MudProgressLinear Indeterminate Color="Color.Primary" />
 }
-else
+else if (isAuthorized)
 {
     <MudGrid Spacing="3">
         @if (IsFixed)
@@ -58,7 +58,7 @@ else
                               Lines="4" />
                 <MudStack Row AlignItems="AlignItems.Center" Spacing="2">
                     <MudText>@L["TotalScore"]</MudText>
-                    <MudText Typo="Typo.h6" Color="Color.Primary">@TotalScore</MudText>
+                    <MudText Typo="Typo.h6" Color="Color.Primary">@TotalScore.ToString("0.##")</MudText>
                 </MudStack>
             </MudStack>
         </MudCardContent>
@@ -226,6 +226,7 @@ else
     public int PaperType { get; set; }
 
     private bool loading = true;
+    private bool isAuthorized;
     private bool saving;
     private int activePaperType;
     private string name = string.Empty;
@@ -238,7 +239,7 @@ else
 
     private bool IsEditMode => PaperId.HasValue;
 
-    private bool IsFixed => activePaperType == 0;
+    private bool IsFixed => activePaperType == PaperTypeEnum.Fixed.Value;
 
     private decimal TotalScore => IsFixed
         ? sections.Sum(s => s.Questions.Sum(q => q.Score))
@@ -246,44 +247,70 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        activePaperType = PaperType == 1 ? 1 : 0;
-questionTypes = await OptionAppService.GetQuestionTypes();
-        var banks = await QuestionBankAppService.GetListAsync(new GetQuestionBanksInput
+        try
         {
-            SkipCount = 0,
-            MaxResultCount = 100
-        });
-        questionBanks = banks.Items.ToList();
-
-        var knowledgePoints = await KnowledgePointAppService.GetAllAsync(new GetKnowledgePointsInput());
-        knowledgePointOptions = FlattenKnowledgePoints(knowledgePoints.Items, 0);
-
-        if (IsEditMode)
-        {
-            var editor = await PaperAppService.GetEditorAsync(PaperId!.Value);
-            activePaperType = editor.PaperType;
-            name = editor.Name;
-            description = editor.Description;
-            sections.AddRange(editor.Sections.Select(ToSectionModel));
-
-            if (IsFixed)
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var requiredPolicy = IsEditMode ? ExamPermissions.Papers.Update : ExamPermissions.Papers.Create;
+            isAuthorized = (await Authorization.AuthorizeAsync(authState.User, requiredPolicy)).Succeeded;
+            if (!isAuthorized)
             {
-                var questionIds = sections
-                    .SelectMany(s => s.Questions.Select(q => q.QuestionId))
-                    .ToList();
-                var details = await QuestionAppService.GetListWithDetailAsync(new GetQuestionWithDetailInput
+                Navigation.NavigateTo("/Account/AccessDenied", forceLoad: true);
+                return;
+            }
+
+            activePaperType = PaperType == PaperTypeEnum.Random.Value
+                ? PaperTypeEnum.Random.Value
+                : PaperTypeEnum.Fixed.Value;
+            questionTypes = await OptionAppService.GetQuestionTypes();
+
+            if ((await Authorization.AuthorizeAsync(authState.User, ExamPermissions.QuestionBanks.Default)).Succeeded)
+            {
+                var banks = await QuestionBankAppService.GetListAsync(new GetQuestionBanksInput
                 {
-                    IncludeIds = questionIds
+                    SkipCount = 0,
+                    MaxResultCount = 100
                 });
-                var detailMap = details.ToDictionary(d => d.Id);
-                foreach (var question in sections.SelectMany(s => s.Questions))
+                questionBanks = banks.Items.ToList();
+            }
+
+            if ((await Authorization.AuthorizeAsync(authState.User, ExamPermissions.KnowledgePoints.Default)).Succeeded)
+            {
+                var knowledgePoints = await KnowledgePointAppService.GetAllAsync(new GetKnowledgePointsInput());
+                knowledgePointOptions = FlattenKnowledgePoints(knowledgePoints.Items, 0);
+            }
+
+            if (IsEditMode)
+            {
+                var editor = await PaperAppService.GetEditorAsync(PaperId!.Value);
+                activePaperType = editor.PaperType;
+                name = editor.Name;
+                description = editor.Description;
+                sections.AddRange(editor.Sections.Select(ToSectionModel));
+
+                if (IsFixed && (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.Questions.Default)).Succeeded)
                 {
-                    question.Detail = detailMap.GetValueOrDefault(question.QuestionId);
+                    var questionIds = sections
+                        .SelectMany(s => s.Questions.Select(q => q.QuestionId))
+                        .ToList();
+                    if (questionIds.Count > 0)
+                    {
+                        var details = await QuestionAppService.GetListWithDetailAsync(new GetQuestionWithDetailInput
+                        {
+                            IncludeIds = questionIds
+                        });
+                        var detailMap = details.ToDictionary(d => d.Id);
+                        foreach (var question in sections.SelectMany(s => s.Questions))
+                        {
+                            question.Detail = detailMap.GetValueOrDefault(question.QuestionId);
+                        }
+                    }
                 }
             }
         }
-
-        loading = false;
+        finally
+        {
+            loading = false;
+        }
     }
 
     private PaperSectionEditModel ToSectionModel(PaperCreateOrUpdateDtoBase.PaperSectionDto section)
@@ -362,7 +389,7 @@ questionTypes = await OptionAppService.GetQuestionTypes();
         return sections
             .Select(section => new QuestionNumberSection(
                 section.Title,
-                section.Questions.Count * section.ScoreEach,
+                section.Questions.Sum(q => q.Score),
                 section.Questions.Select(question => new QuestionNumberItem(question.QuestionId, question.Score)).ToList()))
             .ToList();
     }

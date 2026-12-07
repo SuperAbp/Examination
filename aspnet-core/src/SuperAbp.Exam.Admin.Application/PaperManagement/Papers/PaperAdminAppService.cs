@@ -45,8 +45,8 @@ namespace SuperAbp.Exam.Admin.PaperManagement.Papers
         [Authorize(ExamPermissions.Papers.Create)]
         public virtual async Task<PaperListDto> CreateAsync(PaperCreateDto input)
         {
-            bool manualReview = false;
             PaperType paperType = PaperType.FromValue(input.PaperType);
+            bool manualReview = await CalculateManualReviewAsync(paperType, input.Sections);
             Paper paper = await paperManager.CreateAsync(paperType, input.Name, manualReview);
             paper.Description = input.Description;
 
@@ -66,18 +66,21 @@ namespace SuperAbp.Exam.Admin.PaperManagement.Papers
 
             RemoveOldSections(paper, input.Sections);
             CreateOrUpdatePaperQuestion(paper, input.Sections);
-            if (paper.PaperType == PaperType.Random)
-            {
-                paper.ManualReview = input.Sections.Any(s => s.PaperQuestionRules.Any(r => r.QuestionType == QuestionType.FillInTheBlanks));
-            }
-            else
-            {
-                List<Guid> questionIds = input.Sections.SelectMany(s => s.PaperQuestions).Select(q => q.QuestionId).Distinct().ToList();
-                paper.ManualReview = await questionRepository.ExistsQuestionTypeAsync(QuestionType.FillInTheBlanks.Value, questionIds);
-            }
+            paper.ManualReview = await CalculateManualReviewAsync(paper.PaperType, input.Sections);
 
             await paperRepository.UpdateAsync(paper);
             return ObjectMapper.Map<Paper, PaperListDto>(paper);
+        }
+
+        protected virtual async Task<bool> CalculateManualReviewAsync(PaperType paperType, PaperSectionDto[] sections)
+        {
+            if (paperType == PaperType.Random)
+            {
+                return sections.Any(s => s.PaperQuestionRules.Any(r => r.QuestionType == QuestionType.FillInTheBlanks));
+            }
+
+            List<Guid> questionIds = sections.SelectMany(s => s.PaperQuestions).Select(q => q.QuestionId).Distinct().ToList();
+            return await questionRepository.ExistsQuestionTypeAsync(QuestionType.FillInTheBlanks.Value, questionIds);
         }
 
         protected virtual void RemoveOldSections(Paper paper, PaperSectionDto[] sections)

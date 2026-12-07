@@ -160,6 +160,10 @@ else
                         Reason = question.Reason
                     });
         }
+        catch (Exception ex)
+        {
+            Snackbar.Add(L["OperationFailed"] + ": " + ex.GetBaseException().Message, Severity.Error);
+        }
         finally
         {
             loading = false;

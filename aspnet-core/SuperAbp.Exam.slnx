@@ -29,6 +29,7 @@
     <Project Path="src/SuperAbp.Exam.Application.Shared/SuperAbp.Exam.Application.Shared.csproj" />
   </Folder>
   <Folder Name="/test/">
+    <Project Path="test/SuperAbp.Exam.Admin.Blazor.E2E.Tests/SuperAbp.Exam.Admin.Blazor.E2E.Tests.csproj" />
     <Project Path="test/SuperAbp.Exam.Application.Tests/SuperAbp.Exam.Application.Tests.csproj" />
     <Project Path="test/SuperAbp.Exam.Domain.Tests/SuperAbp.Exam.Domain.Tests.csproj" />
     <Project Path="test/SuperAbp.Exam.EntityFrameworkCore.Tests/SuperAbp.Exam.EntityFrameworkCore.Tests.csproj" />

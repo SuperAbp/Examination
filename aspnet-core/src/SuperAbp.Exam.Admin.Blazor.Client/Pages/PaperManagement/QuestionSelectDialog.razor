@@ -72,8 +72,8 @@
                     <TemplateColumn Sortable="false">
                         <CellTemplate Context="context">
                             <MudCheckBox T="bool"
-                                         Checked="selectedIds.Contains(context.Item.Id)"
-                                         CheckedChanged="value => ToggleQuestion(context.Item.Id, value)" />
+                                         Value="selectedIds.Contains(context.Item.Id)"
+                                         ValueChanged="value => ToggleQuestion(context.Item.Id, value)" />
                         </CellTemplate>
                     </TemplateColumn>
                     <PropertyColumn Property="x => x.QuestionBank" Title="@L["QuestionBank"]" />

@@ -1,8 +1,10 @@
+using Microsoft.AspNetCore.Authorization;
 using SuperAbp.Exam.Admin.ExamManagement.Exams;
 using SuperAbp.Exam.ExamManagement.Exams;
 using SuperAbp.Exam.ExamManagement.UserExamQuestions;
 using SuperAbp.Exam.ExamManagement.UserExams;
 using SuperAbp.Exam.KnowledgePoints;
+using SuperAbp.Exam.Permissions;
 using SuperAbp.Exam.QuestionManagement.Questions;
 using SuperAbp.Exam.QuestionManagement.Questions.QuestionOptions;
 using System;
@@ -17,6 +19,7 @@ using Volo.Abp.Users;
 
 namespace SuperAbp.Exam.Admin.ExamManagement.UserExams;
 
+[Authorize(ExamPermissions.Exams.Default)]
 public class UserExamAdminAppService(IUserExamRepository userExamRepository,
     IQuestionRepository questionRepository,
     IIdentityUserRepository userRepository,

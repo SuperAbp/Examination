@@ -1,0 +1,12 @@
+@attribute [Authorize(Policy = ExamPermissions.Papers.Update)]
+@page "/paper-management/papers/edit/{PaperId:guid}/{PaperType:int}"
+
+<PaperEdit PaperId="PaperId" PaperType="PaperType" />
+
+@code {
+    [Parameter]
+    public Guid PaperId { get; set; }
+
+    [Parameter]
+    public int PaperType { get; set; }
+}

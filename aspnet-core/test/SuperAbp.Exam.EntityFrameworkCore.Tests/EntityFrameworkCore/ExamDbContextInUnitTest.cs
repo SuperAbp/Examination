@@ -245,6 +245,18 @@ public class ExamDbContextInUnitTest : AbpDbContext<ExamDbContextInUnitTest>, IE
             b.Property(p => p.Remark).HasMaxLength(AnnouncementCategoryConsts.MaxRemarkLength);
             b.Property(p => p.Sort).HasDefaultValue(0);
         });
+
+        builder.Entity<Notification>(b =>
+        {
+            b.ToTable(ExamConsts.DbTablePrefix + "Notifications", ExamConsts.DbSchema);
+            b.ConfigureByConvention();
+            b.ConfigureAuditedAggregateRoot();
+
+            b.Property(p => p.RelatedEntityType).HasMaxLength(128);
+            b.HasIndex(p => p.ReceiverId);
+            b.HasIndex(p => p.Type);
+            b.HasIndex(p => p.IsRead);
+        });
     }
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)

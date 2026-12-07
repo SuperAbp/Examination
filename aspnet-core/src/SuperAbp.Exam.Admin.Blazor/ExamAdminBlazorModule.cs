@@ -10,6 +10,8 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.OpenApi;
+using Rebus.Config;
+using Rebus.Transport.InMem;
 using SuperAbp.Exam.Admin.Blazor.Client;
 using SuperAbp.Exam.Admin.Blazor.Client.Navigation;
 using SuperAbp.Exam.Admin.Blazor.Client.Toolbars;
@@ -33,6 +35,7 @@ using Volo.Abp.AspNetCore.Mvc.UI.Theme.LeptonXLite.Bundling;
 using Volo.Abp.AspNetCore.Mvc.UI.Theme.Shared;
 using Volo.Abp.AspNetCore.Serilog;
 using Volo.Abp.Autofac;
+using Volo.Abp.EventBus.Rebus;
 using Volo.Abp.Identity.Blazor.MudBlazor.Server;
 using Volo.Abp.Modularity;
 using Volo.Abp.Security.Claims;
@@ -55,7 +58,8 @@ namespace SuperAbp.Exam.Admin.Blazor;
     typeof(AbpAspNetCoreComponentsServerMudBlazorLeptonXLiteThemeModule),
     typeof(AbpAspNetCoreComponentsWebAssemblyMudBlazorLeptonXLiteThemeBundlingModule),
     typeof(AbpAspNetCoreMvcUiLeptonXLiteThemeModule),
-    typeof(AbpAspNetCoreSerilogModule)
+    typeof(AbpAspNetCoreSerilogModule),
+    typeof(AbpEventBusRebusModule)
    )]
 public class ExamAdminBlazorModule : AbpModule
 {
@@ -73,9 +77,39 @@ public class ExamAdminBlazorModule : AbpModule
             );
         });
 
-        PreConfigure<AbpAspNetCoreComponentsWebOptions>(options =>
+        context.Services.PreConfigure<AbpAspNetCoreComponentsWebOptions>(options =>
         {
             options.IsBlazorWebApp = true;
+        });
+
+        ConfigureRebus(context, context.Services.GetConfiguration());
+    }
+
+    private static void ConfigureRebus(ServiceConfigurationContext context, IConfiguration configuration)
+    {
+        var inputQueueName = configuration["EventBus:Rebus:InputQueueName"];
+        if (string.IsNullOrWhiteSpace(inputQueueName))
+        {
+            inputQueueName = "exam-eventbus-admin";
+        }
+
+        var useInMemory = configuration.GetValue<bool>("EventBus:Rebus:UseInMemory");
+        context.Services.PreConfigure<AbpRebusEventBusOptions>(options =>
+        {
+            options.InputQueueName = inputQueueName;
+            if (useInMemory)
+            {
+                var network = new InMemNetwork();
+                options.Configurer = configure => configure
+                    .Transport(t => t.UseInMemoryTransport(network, inputQueueName));
+            }
+            else
+            {
+                var connectionString = configuration.GetConnectionString("Default") ?? "";
+                options.Configurer = configure => configure
+                    .Transport(t => t.UsePostgreSql(connectionString, "Transports", inputQueueName))
+                    .Subscriptions(s => s.StoreInPostgres(connectionString, "Subscriptions", isCentralized: true));
+            }
         });
     }
 

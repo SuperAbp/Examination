@@ -112,6 +112,7 @@
                                     <MudIconButton Icon="@Icons.Material.Filled.Edit"
                                                    Size="Size.Small"
                                                    Color="Color.Info"
+                                                   aria-label="@L["Edit"]"
                                                    OnClick="() => ShowEditDialogAsync(context.Item.Id, null)" />
                                 </MudTooltip>
                             }
@@ -121,6 +122,7 @@
                                     <MudIconButton Icon="@Icons.Material.Filled.Delete"
                                                    Size="Size.Small"
                                                    Color="Color.Error"
+                                                   aria-label="@L["Delete"]"
                                                    OnClick="() => DeleteAsync(context.Item)" />
                                 </MudTooltip>
                             }
@@ -131,6 +133,7 @@
                                     <MudIconButton Icon="@Icons.Material.Filled.ListAlt"
                                                    Size="Size.Small"
                                                    Color="Color.Default"
+                                                   aria-label="@L["ExamRecord"]"
                                                    OnClick="() => GoToExamUsersAsync(context.Item)" />
                                 </MudTooltip>
                             }
