@@ -8,7 +8,7 @@
     align-items: center;
     justify-content: space-between;
     gap: .5rem;
-    padding: .5625rem .75rem .5625rem .3125rem;
+    padding: .625rem .75rem;
     border: 1px solid var(--mud-palette-lines-default);
     border-radius: .25rem;
 }
@@ -35,6 +35,13 @@
 }
 
 .option-correct {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    color: #52c41a;
+}
+
+.option-correct ::deep svg {
     color: #52c41a;
 }
 

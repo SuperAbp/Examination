@@ -3,11 +3,11 @@
     top: 1.5rem;
 }
 
-.section-title {
+::deep .section-title {
     margin-top: 1.5rem;
 }
 
-.section-title:first-child {
+::deep .section-title:first-child {
     margin-top: 0;
 }
 

@@ -229,13 +229,26 @@ public class AdminPaperWorkflowTests
             await page.WaitForVisibleTextAsync(q1Content);
             await page.WaitForVisibleTextAsync(q2Content);
             await page.WaitForVisibleTextAsync("Total 2 Count");
-            await page.WaitForVisibleTextAsync("Total 10 Score");
+            await page.WaitForVisibleTextAsync("10");
 
-            // Customize second question score from 5 to 7.5 -> section total 12.5, paper total 12.5
-            var questionScoreInputs = page.GetByLabel("Score", new PageGetByLabelOptions { Exact = true });
-            await questionScoreInputs.Nth(1).FillAsync("7.5");
-            await questionScoreInputs.Nth(1).PressAsync("Tab");
-            await page.WaitForVisibleTextAsync("Total 12.5 Score");
+            // Verify CSS isolation is loaded (option box has flex layout + solid border) and no per-question Score input exists
+            (await page.GetByLabel("Score", new PageGetByLabelOptions { Exact = true }).CountAsync()).ShouldBe(0);
+            var firstOptionStyle = await page.Locator(".question-options .option").First
+                .EvaluateAsync<string>("el => { const s = getComputedStyle(el); return `${s.display}|${s.borderTopStyle}`; }");
+            firstOptionStyle.ShouldBe("flex|solid");
+
+            // Verify first question hides Move Up, second question hides Move Down
+            var questionItems = page.Locator(".paper-question-item");
+            await Assertions.Expect(questionItems).ToHaveCountAsync(2);
+            (await questionItems.Nth(0).GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Move Up" }).CountAsync()).ShouldBe(0);
+            (await questionItems.Nth(0).GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Move Down" }).CountAsync()).ShouldBe(1);
+            (await questionItems.Nth(1).GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Move Up" }).CountAsync()).ShouldBe(1);
+            (await questionItems.Nth(1).GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Move Down" }).CountAsync()).ShouldBe(0);
+
+            // Change Section 1 Score Each from 5 to 6.5 -> paper total updates from 10 to 13
+            await scoreEachInputs.Nth(0).FillAsync("6.5");
+            await scoreEachInputs.Nth(0).PressAsync("Tab");
+            await page.WaitForVisibleTextAsync("13");
 
             // Section 2: add section, configure title & score each = 3, select 1 question
             await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Add Section" }).ClickAsync();
@@ -254,18 +267,27 @@ public class AdminPaperWorkflowTests
             await dialog.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Submit Selected (1)" }).ClickAsync();
 
             await page.WaitForVisibleTextAsync(q3Content);
-            await page.WaitForVisibleTextAsync("Total 3 Score");
-            await page.WaitForVisibleTextAsync("15.5");
+            await page.WaitForVisibleTextAsync("16");
+
+            // Verify right-side tree anchor navigation renders Configuration, sections, and questions
+            var anchorNav = page.Locator("nav.paper-anchor-nav");
+            await anchorNav.WaitForAsync();
+            var anchorText = await anchorNav.InnerTextAsync();
+            anchorText.ShouldContain("Configuration");
+            anchorText.ShouldContain(section1Title);
+            anchorText.ShouldContain("Question 1");
+            anchorText.ShouldContain("Question 2");
+            anchorText.ShouldContain(section2Title);
 
             // Save paper
             await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Submit", Exact = true }).ClickAsync();
             await page.WaitForHeadingAsync("Papers");
             page.Url.ShouldEndWith("/paper-management/papers");
 
-            // Verify persisted paper and total score in list
+            // Verify persisted paper and total score in list (2 * 6.5 + 1 * 3 = 16)
             var paperRow = page.Locator("tr", new PageLocatorOptions { HasText = paperName });
             await paperRow.WaitForAsync();
-            (await paperRow.InnerTextAsync()).ShouldContain("15.5");
+            (await paperRow.InnerTextAsync()).ShouldContain("16");
 
             // Re-open edit and verify echo
             await paperRow.GetByRole(AriaRole.Button).First.ClickAsync();
@@ -274,9 +296,7 @@ public class AdminPaperWorkflowTests
 
             (await page.GetByLabel("Name", new PageGetByLabelOptions { Exact = true }).InputValueAsync()).ShouldBe(paperName);
             (await page.GetByLabel("Description", new PageGetByLabelOptions { Exact = true }).InputValueAsync()).ShouldBe(paperDescription);
-            await page.WaitForVisibleTextAsync("15.5");
-            await page.WaitForVisibleTextAsync("Total 12.5 Score");
-            await page.WaitForVisibleTextAsync("Total 3 Score");
+            await page.WaitForVisibleTextAsync("16");
 
             (await page.GetByLabel("Title", new PageGetByLabelOptions { Exact = true }).Nth(0).InputValueAsync()).ShouldBe(section1Title);
             (await page.GetByLabel("Title", new PageGetByLabelOptions { Exact = true }).Nth(1).InputValueAsync()).ShouldBe(section2Title);
@@ -284,10 +304,10 @@ public class AdminPaperWorkflowTests
             await page.WaitForVisibleTextAsync(q2Content);
             await page.WaitForVisibleTextAsync(q3Content);
 
-            var echoedScores = page.GetByLabel("Score", new PageGetByLabelOptions { Exact = true });
-            decimal.Parse(await echoedScores.Nth(0).InputValueAsync()).ShouldBe(5m);
-            decimal.Parse(await echoedScores.Nth(1).InputValueAsync()).ShouldBe(7.5m);
-            decimal.Parse(await echoedScores.Nth(2).InputValueAsync()).ShouldBe(3m);
+            var echoedScoreEach = page.GetByLabel("Score Each", new PageGetByLabelOptions { Exact = true });
+            decimal.Parse(await echoedScoreEach.Nth(0).InputValueAsync()).ShouldBe(6.5m);
+            decimal.Parse(await echoedScoreEach.Nth(1).InputValueAsync()).ShouldBe(3m);
+            (await page.GetByLabel("Score", new PageGetByLabelOptions { Exact = true }).CountAsync()).ShouldBe(0);
         }
     }
 

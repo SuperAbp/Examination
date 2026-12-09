@@ -1,4 +1,5 @@
 @inherits ExamComponentBase
+@using System.Text.Json
 @using SuperAbp.Exam.Admin.PaperManagement.Papers
 @using SuperAbp.Exam.Admin.QuestionManagement.Questions
 @using SuperAbp.Exam.Admin.QuestionManagement.QuestionBanks
@@ -15,13 +16,15 @@
 @inject NavigationManager Navigation
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
+@inject IJSRuntime JavaScript
 
-<MudStack Row AlignItems="AlignItems.Center" Spacing="1" Class="mb-4">
-    <MudIconButton Icon="@Icons.Material.Filled.ArrowBack"
-                   Color="Color.Primary"
-                   aria-label="@L["Back"]"
-                   OnClick="GoBackAsync" />
+<MudStack Row Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-4">
     <MudText Typo="Typo.h4">@(IsEditMode ? L["Edit"] : L["NewPaper"])</MudText>
+    <MudButton Variant="Variant.Filled"
+               Color="Color.Primary"
+               OnClick="GoBackAsync">
+        @L["Back"]
+    </MudButton>
 </MudStack>
 
 @if (loading)
@@ -30,192 +33,259 @@
 }
 else if (isAuthorized)
 {
-    <MudGrid Spacing="3">
-        @if (IsFixed)
-        {
-            <MudItem xs="12" md="3">
-                <div class="question-nav-wrapper">
-                    <QuestionNumberNav Sections="@GetQuestionNumberSections()" />
-                </div>
-            </MudItem>
-        }
-        <MudItem xs="12" md="@(IsFixed ? 9 : 12)">
-    <MudCard Elevation="0" Class="mb-3">
-        <MudCardHeader>
-            <CardHeaderContent>
-                <MudText Typo="Typo.h6">@L["ExamConfig"]</MudText>
-            </CardHeaderContent>
-        </MudCardHeader>
-        <MudCardContent>
-            <MudStack Spacing="3" Style="max-width: 960px;">
-                <MudTextField @bind-Value="name"
-                              Label="@L["Name"]"
-                              T="string"
-                              Immediate="true" />
-                <MudTextField @bind-Value="description"
-                              Label="@L["Description"]"
-                              T="string"
-                              Lines="4" />
-                <MudStack Row AlignItems="AlignItems.Center" Spacing="2">
-                    <MudText>@L["TotalScore"]</MudText>
-                    <MudText Typo="Typo.h6" Color="Color.Primary">@TotalScore.ToString("0.##")</MudText>
-                </MudStack>
-            </MudStack>
-        </MudCardContent>
-    </MudCard>
+    <div class="paper-editor-body">
+        <MudGrid Spacing="3">
+            <MudItem xs="12" md="@(IsFixed ? 9 : 12)" lg="@(IsFixed ? 10 : 12)">
+                <MudCard id="exam-config" Elevation="0" Outlined="true" Class="exam-config-card mb-4">
+                    <MudCardHeader Class="exam-config-header">
+                        <CardHeaderContent>
+                            <MudText Typo="Typo.subtitle1" Style="font-weight: 600;">@L["ExamConfig"]</MudText>
+                        </CardHeaderContent>
+                    </MudCardHeader>
+                    <MudCardContent>
+                        <MudStack Spacing="3" Style="max-width: 960px;">
+                            <MudTextField @bind-Value="name"
+                                          Label="@L["Name"]"
+                                          T="string"
+                                          Immediate="true" />
+                            <MudTextField @bind-Value="description"
+                                          Label="@L["Description"]"
+                                          T="string"
+                                          Lines="4" />
+                            <MudStack Row AlignItems="AlignItems.Center" Spacing="2">
+                                <MudText>@L["TotalScore"]</MudText>
+                                <MudText Typo="Typo.subtitle1" Style="font-weight: 600;">@TotalScore.ToString("0.##")</MudText>
+                            </MudStack>
+                        </MudStack>
+                    </MudCardContent>
+                </MudCard>
 
-    <MudStack Row Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-2">
-        <MudText Typo="Typo.h6">@L["Questions"]</MudText>
-        <MudButton Variant="Variant.Filled"
-                   Color="Color.Primary"
-                   StartIcon="@Icons.Material.Filled.Add"
-                   OnClick="AddSection">
-            @L["AddSection"]
-        </MudButton>
-    </MudStack>
-
-    @for (var sectionIndex = 0; sectionIndex < sections.Count; sectionIndex++)
-    {
-        var sectionIdx = sectionIndex;
-        var section = sections[sectionIndex];
-        <MudPaper Class="pa-3 mb-3" Outlined="true">
-            <MudStack Row Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2">
-                <MudStack Row AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
-                    <MudTextField T="string"
-                                  Value="section.Title"
-                                  ValueChanged="value => OnSectionTitleChanged(section, value)"
-                                  Label="@L["Title"]"
-                                  Style="min-width: 220px;" />
-                    <MudText Typo="Typo.body2">@string.Format(L["TotalQuestionCount{0}"], GetSectionQuestionCount(section))</MudText>
-                    <MudNumericField T="decimal"
-                                     Value="section.ScoreEach"
-                                     ValueChanged="value => OnScoreEachChanged(sectionIdx, value)"
-                                     Label="@L["ScoreEach"]"
-                                     Min="0"
-                                     Step="0.5m"
-                                     Style="max-width: 150px;" />
-                    @if (IsFixed)
-                    {
-                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="() => SelectQuestionsAsync(sectionIdx)">
-                            @L["SelectQuestions"]
-                        </MudButton>
-                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="() => RandomPickAsync(sectionIdx)">
-                            @L["RandomlySelectQuestions"]
-                        </MudButton>
-                    }
-                    else
-                    {
-                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="() => AddRuleAsync(sectionIdx)">
-                            @L["AddRule"]
-                        </MudButton>
-                    }
+                <MudStack Row Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-3">
+                    <MudText Typo="Typo.subtitle1">@L["Questions"]</MudText>
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               OnClick="AddSection">
+                        @L["AddSection"]
+                    </MudButton>
                 </MudStack>
-                @if (sectionIdx > 0)
+
+                @for (var sectionIndex = 0; sectionIndex < sections.Count; sectionIndex++)
                 {
-                    <MudIconButton Icon="@Icons.Material.Filled.Delete"
-                                   Color="Color.Error"
-                                   OnClick="() => RemoveSection(sectionIdx)" />
+                    var sectionIdx = sectionIndex;
+                    var section = sections[sectionIndex];
+                    var hasSectionBody = IsFixed ? section.Questions.Count > 0 : section.Rules.Count > 0;
+                    <MudPaper id="@($"section-{sectionIdx}")" Class="section-card mb-3" Outlined="true" Elevation="0">
+                        <div class="section-header-bar @(hasSectionBody ? "has-body" : "")">
+                            <div class="section-header-controls">
+                                <div class="section-title-field">
+                                    <MudTextField T="string"
+                                                  Value="section.Title"
+                                                  ValueChanged="value => OnSectionTitleChanged(section, value)"
+                                                  Variant="Variant.Outlined"
+                                                  Margin="Margin.Dense"
+                                                  Placeholder="@string.Format(L["Placeholder"], L["Title"])"
+                                                  aria-label="@L["Title"]" />
+                                </div>
+                                <div class="section-score-inline">
+                                    <span>@string.Format(L["TotalQuestionCount{0}"], GetSectionQuestionCount(section))</span>
+                                    <span>@L["PerQuestionPrefix"]</span>
+                                    <div class="section-score-field">
+                                        <MudNumericField T="decimal"
+                                                         Value="section.ScoreEach"
+                                                         ValueChanged="value => OnScoreEachChanged(sectionIdx, value)"
+                                                         Variant="Variant.Outlined"
+                                                         Margin="Margin.Dense"
+                                                         Min="0"
+                                                         Step="0.5m"
+                                                         aria-label="@L["ScoreEach"]" />
+                                    </div>
+                                    <span>@L["ScoreUnit"]</span>
+                                </div>
+                                @if (IsFixed)
+                                {
+                                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="() => SelectQuestionsAsync(sectionIdx)">
+                                        @L["SelectQuestions"]
+                                    </MudButton>
+                                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="() => RandomPickAsync(sectionIdx)">
+                                        @L["RandomlySelectQuestions"]
+                                    </MudButton>
+                                }
+                                else
+                                {
+                                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="() => AddRuleAsync(sectionIdx)">
+                                        @L["AddRule"]
+                                    </MudButton>
+                                }
+                            </div>
+                            @if (sectionIdx > 0)
+                            {
+                                <button type="button"
+                                        class="square-action-btn danger"
+                                        title="@L["Delete"]"
+                                        aria-label="@L["Delete"]"
+                                        @onclick="() => RemoveSection(sectionIdx)">
+                                    <MudIcon Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" />
+                                </button>
+                            }
+                        </div>
+
+                        @if (IsFixed)
+                        {
+                            @if (section.Questions.Count > 0)
+                            {
+                                <div class="paper-question-list">
+                                    @for (var questionIndex = 0; questionIndex < section.Questions.Count; questionIndex++)
+                                    {
+                                        var questionIdx = questionIndex;
+                                        var question = section.Questions[questionIndex];
+                                        <div id="@($"question-{sectionIdx}-{questionIdx}")" class="paper-question-item">
+                                            <div class="paper-question-main">
+                                                <div class="paper-question-stem">@(questionIdx + 1)、@(question.Detail?.Content)</div>
+                                                @if (question.Detail is { Options.Count: > 0 })
+                                                {
+                                                    <QuestionOptionsView Options="@ToOptionViewModels(question.Detail)" />
+                                                }
+                                                @if (!string.IsNullOrWhiteSpace(question.Detail?.Analysis))
+                                                {
+                                                    <div class="paper-question-analysis">
+                                                        <div class="analysis-title">@L["Analysis"]</div>
+                                                        <div class="analysis-body">@question.Detail.Analysis</div>
+                                                    </div>
+                                                }
+                                            </div>
+                                            <div class="paper-question-actions">
+                                                <button type="button"
+                                                        class="square-action-btn danger"
+                                                        title="@L["Delete"]"
+                                                        aria-label="@L["Delete"]"
+                                                        @onclick="() => RemoveQuestion(sectionIdx, questionIdx)">
+                                                    <MudIcon Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" />
+                                                </button>
+                                                @if (questionIdx > 0)
+                                                {
+                                                    <button type="button"
+                                                            class="square-action-btn"
+                                                            title="Move Up"
+                                                            aria-label="Move Up"
+                                                            @onclick="() => MoveQuestion(sectionIdx, questionIdx, -1)">
+                                                        <MudIcon Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small" />
+                                                    </button>
+                                                }
+                                                @if (questionIdx < section.Questions.Count - 1)
+                                                {
+                                                    <button type="button"
+                                                            class="square-action-btn"
+                                                            title="Move Down"
+                                                            aria-label="Move Down"
+                                                            @onclick="() => MoveQuestion(sectionIdx, questionIdx, 1)">
+                                                        <MudIcon Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Small" />
+                                                    </button>
+                                                }
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        }
+                        else if (section.Rules.Count > 0)
+                        {
+                            <div class="pa-4">
+                                <MudSimpleTable Bordered="true" Hover="false" Dense="true">
+                                    <thead>
+                                        <tr>
+                                            <th>@L["QuestionBank"]</th>
+                                            <th>@L["QuestionType"]</th>
+                                            <th>@L["KnowledgePoint"]</th>
+                                            <th>@L["Count"]</th>
+                                            <th>@L["Actions"]</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @for (var ruleIndex = 0; ruleIndex < section.Rules.Count; ruleIndex++)
+                                        {
+                                            var ruleIdx = ruleIndex;
+                                            var rule = section.Rules[ruleIndex];
+                                            <tr>
+                                                <td>@GetQuestionBankName(rule.QuestionBankId)</td>
+                                                <td>@L[$"QuestionType:{rule.QuestionType}"]</td>
+                                                <td>@(rule.KnowledgePointId.HasValue ? GetKnowledgePointName(rule.KnowledgePointId.Value) : "-")</td>
+                                                <td>@rule.Count</td>
+                                                <td>
+                                                    <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                                                   Size="Size.Small"
+                                                                   Color="Color.Error"
+                                                                   OnClick="() => RemoveRuleAsync(sectionIdx, ruleIdx)" />
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </MudSimpleTable>
+                            </div>
+                        }
+                    </MudPaper>
                 }
-            </MudStack>
+            </MudItem>
 
             @if (IsFixed)
             {
-                @for (var questionIndex = 0; questionIndex < section.Questions.Count; questionIndex++)
-                {
-                    var questionIdx = questionIndex;
-                    var question = section.Questions[questionIndex];
-                    <MudPaper id="@question.QuestionId" Class="pa-3 mt-3" Outlined="true">
-                        <MudStack Row AlignItems="AlignItems.Start" Spacing="2" Wrap="Wrap.Wrap">
-                            <MudStack Spacing="1" Class="flex-grow-1" Style="min-width: 300px;">
-                                <MudText Typo="Typo.subtitle1" Style="font-weight: 500;">@(questionIdx + 1)、@(question.Detail?.Content)</MudText>
-                                @if (question.Detail is { Options.Count: > 0 })
-                                {
-                                    <QuestionOptionsView Options="@ToOptionViewModels(question.Detail)" />
-                                }
-                                @if (!string.IsNullOrWhiteSpace(question.Detail?.Analysis))
-                                {
-                                    <MudText Typo="Typo.body2">
-                                        <b>@L["Analysis"]:</b> @question.Detail.Analysis
-                                    </MudText>
-                                }
-                            </MudStack>
-                            <MudStack Spacing="1" AlignItems="AlignItems.Center">
-                                <MudNumericField T="decimal"
-                                                 Value="question.Score"
-                                                 ValueChanged="value => OnQuestionScoreChanged(question, value)"
-                                                 Label="@L["Score"]"
-                                                 Min="0"
-                                                 Step="0.5m"
-                                                 Style="width: 130px;" />
-                                <MudStack Row Spacing="0">
-                                    <MudIconButton Icon="@Icons.Material.Filled.ArrowUpward"
-                                                   Size="Size.Small"
-                                                   Disabled="questionIdx == 0"
-                                                   OnClick="() => MoveQuestion(sectionIdx, questionIdx, -1)" />
-                                    <MudIconButton Icon="@Icons.Material.Filled.ArrowDownward"
-                                                   Size="Size.Small"
-                                                   Disabled="questionIdx == section.Questions.Count - 1"
-                                                   OnClick="() => MoveQuestion(sectionIdx, questionIdx, 1)" />
-                                    <MudIconButton Icon="@Icons.Material.Filled.Delete"
-                                                   Size="Size.Small"
-                                                   Color="Color.Error"
-                                                   OnClick="() => RemoveQuestion(sectionIdx, questionIdx)" />
-                                </MudStack>
-                            </MudStack>
-                        </MudStack>
-                    </MudPaper>
-                }
+                <MudItem xs="12" md="3" lg="2" Class="d-none d-md-block">
+                    <nav class="paper-anchor-nav" aria-label="@L["ExamConfig"]">
+                        <ul class="anchor-tree">
+                            <li>
+                                <button type="button"
+                                        class="anchor-link @(activeAnchorId == "exam-config" ? "active" : "")"
+                                        @onclick="@(() => ScrollToAnchorAsync("exam-config"))">
+                                    @L["ExamConfig"]
+                                </button>
+                            </li>
+                            @for (var navSectionIndex = 0; navSectionIndex < sections.Count; navSectionIndex++)
+                            {
+                                var navSecIdx = navSectionIndex;
+                                var navSection = sections[navSectionIndex];
+                                var sectionAnchorId = $"section-{navSecIdx}";
+                                var sectionTitleText = string.IsNullOrWhiteSpace(navSection.Title)
+                                    ? string.Format(L["SectionOrdinalTitle"], DisplayHelpers.SimplifiedOrdinal(navSecIdx + 1))
+                                    : navSection.Title;
+                                <li>
+                                    <button type="button"
+                                            class="anchor-link @(activeAnchorId == sectionAnchorId ? "active" : "")"
+                                            @onclick="@(() => ScrollToAnchorAsync(sectionAnchorId))">
+                                        @sectionTitleText
+                                    </button>
+                                    @if (navSection.Questions.Count > 0)
+                                    {
+                                        <ul class="anchor-children">
+                                            @for (var navQuestionIndex = 0; navQuestionIndex < navSection.Questions.Count; navQuestionIndex++)
+                                            {
+                                                var navQIdx = navQuestionIndex;
+                                                var questionAnchorId = $"question-{navSecIdx}-{navQIdx}";
+                                                <li>
+                                                    <button type="button"
+                                                            class="anchor-link anchor-child-link @(activeAnchorId == questionAnchorId ? "active" : "")"
+                                                            @onclick="@(() => ScrollToAnchorAsync(questionAnchorId))">
+                                                        @string.Format(L["QuestionOrdinalTitle"], navQIdx + 1)
+                                                    </button>
+                                                </li>
+                                            }
+                                        </ul>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    </nav>
+                </MudItem>
             }
-            else if (section.Rules.Count > 0)
-            {
-                <MudSimpleTable Bordered="true" Hover="false" Dense="true" Class="mt-3">
-                    <thead>
-                        <tr>
-                            <th>@L["QuestionBank"]</th>
-                            <th>@L["QuestionType"]</th>
-                            <th>@L["KnowledgePoint"]</th>
-                            <th>@L["Count"]</th>
-                            <th>@L["Actions"]</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @for (var ruleIndex = 0; ruleIndex < section.Rules.Count; ruleIndex++)
-                        {
-                            var ruleIdx = ruleIndex;
-                            var rule = section.Rules[ruleIndex];
-                            <tr>
-                                <td>@GetQuestionBankName(rule.QuestionBankId)</td>
-                                <td>@L[$"QuestionType:{rule.QuestionType}"]</td>
-                                <td>@(rule.KnowledgePointId.HasValue ? GetKnowledgePointName(rule.KnowledgePointId.Value) : "-")</td>
-                                <td>@rule.Count</td>
-                                <td>
-                                    <MudIconButton Icon="@Icons.Material.Filled.Delete"
-                                                   Size="Size.Small"
-                                                   Color="Color.Error"
-                                                   OnClick="() => RemoveRuleAsync(sectionIdx, ruleIdx)" />
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </MudSimpleTable>
-            }
-        </MudPaper>
-    }
+        </MudGrid>
 
-    <MudStack Row Justify="Justify.FlexEnd" Spacing="2" Class="mt-3">
-        <MudButton Variant="Variant.Outlined" OnClick="GoBackAsync">
-            @L["Back"]
-        </MudButton>
-        <MudButton Variant="Variant.Filled"
-                   Color="Color.Primary"
-                   Loading="saving"
-                   Disabled="saving"
-                   OnClick="SaveAsync">
-            @L["Submit"]
-        </MudButton>
-    </MudStack>
-        </MudItem>
-    </MudGrid>
+        <div class="paper-footer-toolbar">
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       Disabled="saving"
+                       OnClick="SaveAsync">
+                @L["Submit"]
+            </MudButton>
+        </div>
+    </div>
 }
 
 @code {
@@ -229,6 +299,7 @@ else if (isAuthorized)
     private bool isAuthorized;
     private bool saving;
     private int activePaperType;
+    private string activeAnchorId = "exam-config";
     private string name = string.Empty;
     private string? description;
     private readonly List<PaperSectionEditModel> sections = [];
@@ -242,7 +313,7 @@ else if (isAuthorized)
     private bool IsFixed => activePaperType == PaperTypeEnum.Fixed.Value;
 
     private decimal TotalScore => IsFixed
-        ? sections.Sum(s => s.Questions.Sum(q => q.Score))
+        ? sections.Sum(s => s.Questions.Count * s.ScoreEach)
         : sections.Sum(s => s.Rules.Sum(r => r.Count) * s.ScoreEach);
 
     protected override async Task OnInitializedAsync()
@@ -315,17 +386,21 @@ else if (isAuthorized)
 
     private PaperSectionEditModel ToSectionModel(PaperCreateOrUpdateDtoBase.PaperSectionDto section)
     {
+        var scoreEach = section.ScoreEach > 0
+            ? section.ScoreEach
+            : (section.PaperQuestions.FirstOrDefault()?.Score ?? 1);
+
         return new PaperSectionEditModel
         {
             Id = section.Id,
             Title = section.Title,
-            ScoreEach = section.ScoreEach,
+            ScoreEach = scoreEach,
             Remark = section.Remark,
             Questions = section.PaperQuestions
                 .Select(q => new PaperQuestionEditModel
                 {
                     QuestionId = q.QuestionId,
-                    Score = q.Score
+                    Score = scoreEach
                 })
                 .ToList(),
             Rules = section.PaperQuestionRules
@@ -374,24 +449,18 @@ else if (isAuthorized)
         }
     }
 
-    private void OnQuestionScoreChanged(PaperQuestionEditModel question, decimal value)
-    {
-        question.Score = value;
-    }
-
     private int GetSectionQuestionCount(PaperSectionEditModel section)
     {
         return IsFixed ? section.Questions.Count : section.Rules.Sum(r => r.Count);
     }
 
-    private IReadOnlyList<QuestionNumberSection> GetQuestionNumberSections()
+    private async Task ScrollToAnchorAsync(string anchorId)
     {
-        return sections
-            .Select(section => new QuestionNumberSection(
-                section.Title,
-                section.Questions.Sum(q => q.Score),
-                section.Questions.Select(question => new QuestionNumberItem(question.QuestionId, question.Score)).ToList()))
-            .ToList();
+        activeAnchorId = anchorId;
+        var encodedAnchorId = JsonSerializer.Serialize(anchorId);
+        await JavaScript.InvokeVoidAsync(
+            "eval",
+            $"document.getElementById({encodedAnchorId})?.scrollIntoView({{ behavior: 'smooth', block: 'start' }})");
     }
 
     private async Task SelectQuestionsAsync(int sectionIndex)
@@ -567,7 +636,7 @@ else if (isAuthorized)
                         .Select((question, questionIndex) => new PaperCreateOrUpdateDtoBase.PaperSectionDto.PaperQuestionDto
                         {
                             QuestionId = question.QuestionId,
-                            Score = question.Score,
+                            Score = section.ScoreEach,
                             Order = questionIndex
                         })
                         .ToArray()
@@ -652,12 +721,6 @@ else if (isAuthorized)
             if (sections.Any(s => s.Questions.Count == 0))
             {
                 Snackbar.Add(string.Format(L["The {0} field is required."], L["Questions"]), Severity.Error);
-                return false;
-            }
-
-            if (sections.Any(s => s.Questions.Any(q => q.Score <= 0)))
-            {
-                Snackbar.Add(string.Format(L["The {0} field must be greater than 0."], L["Score"]), Severity.Error);
                 return false;
             }
         }
