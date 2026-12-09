@@ -89,10 +89,11 @@
                     <DateTimePicker @bind-Value="StartTime"
                                     Label="@L["StartTime"]"
                                     MinDate="minimumStartTime"
+                                    MaxDate="EffectiveMaximumStartTime"
                                     Disabled="!CanSave" />
                     <DateTimePicker @bind-Value="EndTime"
                                     Label="@L["EndTime"]"
-                                    MinDate="minimumStartTime"
+                                    MinDate="EffectiveMinimumEndTime"
                                     Disabled="!CanSave" />
                 </MudStack>
             </MudStack>
@@ -151,6 +152,14 @@
     [Parameter]
     public bool CanPublish { get; set; }
     private DateTime minimumStartTime = DateTime.Today;
+    private DateTime? EffectiveMaximumStartTime =>
+        EndTime.HasValue && EndTime.Value >= minimumStartTime
+            ? EndTime.Value
+            : null;
+    private DateTime EffectiveMinimumEndTime =>
+        StartTime.HasValue && StartTime.Value > minimumStartTime
+            ? StartTime.Value
+            : minimumStartTime;
 
     private Dictionary<int, string> answerModes = [];
     private Dictionary<int, string> reviewModes = [];

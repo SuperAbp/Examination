@@ -21,9 +21,11 @@
             <RichTextEditor @bind-Value="Content" Height="400" />
             <MudStack Row Spacing="2">
                 <DateTimePicker @bind-Value="ScheduledPublishTime"
-                                Label="@L["ScheduledPublishTime"]" />
+                                Label="@L["ScheduledPublishTime"]"
+                                MaxDate="ScheduledExpirationTime" />
                 <DateTimePicker @bind-Value="ScheduledExpirationTime"
-                                Label="@L["ScheduledExpirationTime"]" />
+                                Label="@L["ScheduledExpirationTime"]"
+                                MinDate="ScheduledPublishTime" />
             </MudStack>
             <MudNumericField @bind-Value="Sort"
                              T="int"

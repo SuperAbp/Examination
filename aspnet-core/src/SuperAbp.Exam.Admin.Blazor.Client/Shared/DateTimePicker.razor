@@ -25,16 +25,16 @@
             AnchorOrigin="Origin.BottomLeft"
             TransformOrigin="Origin.TopLeft">
     <MudStack Row Spacing="2" AlignItems="AlignItems.Start" Class="pa-2">
-        <MudDatePicker T="DateTime?"
-                       PickerVariant="PickerVariant.Static"
-                       Value="_date"
-                       ValueChanged="OnDateChanged"
-                       MinDate="MinDate" />
-        <MudTimePicker T="DateTime?"
-                       PickerVariant="PickerVariant.Static"
+        <MudDatePicker PickerVariant="PickerVariant.Static"
+                       Date="_date"
+                       DateChanged="OnDateChanged"
+                       @bind-PickerMonth="_pickerMonth"
+                       MinDate="MinDate?.Date"
+                       MaxDate="MaxDate?.Date" />
+        <MudTimePicker PickerVariant="PickerVariant.Static"
                        TimeFormat="HH:mm"
-                       Value="_time"
-                       ValueChanged="OnTimeChanged" />
+                       Time="_time"
+                       TimeChanged="OnTimeChanged" />
     </MudStack>
 </MudPopover>
 
@@ -52,6 +52,9 @@
     public DateTime? MinDate { get; set; }
 
     [Parameter]
+    public DateTime? MaxDate { get; set; }
+
+    [Parameter]
     public bool Disabled { get; set; }
 
     [Parameter]
@@ -60,13 +63,19 @@
     private bool pickerOpen;
     private DateTime? _current;
     private DateTime? _date;
-    private DateTime? _time;
+    private TimeSpan? _time;
+    private DateTime? _pickerMonth;
 
     private string DisplayText => _current?.ToString(DateFormat) ?? string.Empty;
 
     protected override void OnParametersSet()
     {
         _current = Value;
+        if (!pickerOpen)
+        {
+            _date = _current?.Date;
+            _time = _current?.TimeOfDay;
+        }
     }
 
     private void ToggleOpen()
@@ -82,8 +91,10 @@
             return;
         }
 
-        _date = _current?.Date ?? DateTime.Today;
-        _time = _current ?? DateTime.Today;
+        _date = _current?.Date;
+        _time = _current?.TimeOfDay;
+        var targetMonth = _date ?? DateTime.Today;
+        _pickerMonth = new DateTime(targetMonth.Year, targetMonth.Month, 1);
         pickerOpen = true;
     }
 
@@ -95,13 +106,30 @@
     private DateTime? Combine()
     {
         return _date.HasValue && _time.HasValue
-            ? _date.Value.Date + _time.Value.TimeOfDay
+            ? _date.Value.Date + _time.Value
             : null;
     }
 
     private async Task CommitAsync()
     {
-        _current = Combine();
+        var combined = Combine();
+        if (combined.HasValue)
+        {
+            if (MinDate.HasValue && combined.Value < MinDate.Value)
+            {
+                _date = MinDate.Value.Date;
+                _time = MinDate.Value.TimeOfDay;
+                combined = MinDate.Value;
+            }
+            else if (MaxDate.HasValue && combined.Value > MaxDate.Value)
+            {
+                _date = MaxDate.Value.Date;
+                _time = MaxDate.Value.TimeOfDay;
+                combined = MaxDate.Value;
+            }
+        }
+
+        _current = combined;
         if (ValueChanged.HasDelegate)
         {
             await ValueChanged.InvokeAsync(_current);
@@ -115,15 +143,20 @@
         _date = date;
         if (date.HasValue && !_time.HasValue)
         {
-            _time = date.Value.Date;
+            _time = TimeSpan.Zero;
         }
 
         await CommitAsync();
     }
 
-    private async Task OnTimeChanged(DateTime? time)
+    private async Task OnTimeChanged(TimeSpan? time)
     {
         _time = time;
+        if (time.HasValue && !_date.HasValue)
+        {
+            _date = DateTime.Today;
+        }
+
         await CommitAsync();
     }
 
@@ -135,6 +168,8 @@
         }
 
         _current = null;
+        _date = null;
+        _time = null;
         if (ValueChanged.HasDelegate)
         {
             await ValueChanged.InvokeAsync(_current);
