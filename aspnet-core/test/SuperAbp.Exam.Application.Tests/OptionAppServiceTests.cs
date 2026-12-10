@@ -2,6 +2,7 @@
 using Shouldly;
 using Volo.Abp.Modularity;
 using Xunit;
+using SuperAbp.Exam.Admin.Options;
 using SuperAbp.Exam.Options;
 using System.Threading.Tasks;
 
@@ -11,10 +12,12 @@ public abstract class OptionAppServiceTests<TStartupModule> : ExamApplicationTes
     where TStartupModule : IAbpModule
 {
     private readonly IOptionAppService _optionAppService;
+    private readonly IOptionAdminAppService _optionAdminAppService;
 
     protected OptionAppServiceTests()
     {
         _optionAppService = GetRequiredService<IOptionAppService>();
+        _optionAdminAppService = GetRequiredService<IOptionAdminAppService>();
     }
 
     [Fact]
@@ -22,5 +25,8 @@ public abstract class OptionAppServiceTests<TStartupModule> : ExamApplicationTes
     {
         Dictionary<int, string> result = await _optionAppService.GetQuestionTypes();
         result.Count.ShouldBeGreaterThan(0);
+
+        Dictionary<int, string> adminResult = await _optionAdminAppService.GetQuestionTypes();
+        adminResult.Count.ShouldBeGreaterThan(0);
     }
 }

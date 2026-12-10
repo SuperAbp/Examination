@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
-using SuperAbp.Exam.Options;
+using SuperAbp.Exam.Admin.Options;
 
 namespace SuperAbp.Exam.Admin.Controllers;
 
@@ -9,7 +9,7 @@ namespace SuperAbp.Exam.Admin.Controllers;
 /// 选项
 /// </summary>
 [Route("api/options")]
-public class OptionController(IOptionAppService optionAppService) : ExamController, IOptionAppService
+public class OptionController(IOptionAdminAppService optionAppService) : ExamController, IOptionAdminAppService
 {
     [HttpGet("question-types")]
     public async Task<Dictionary<int, string>> GetQuestionTypes()
