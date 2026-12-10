@@ -224,7 +224,7 @@
 
 .paper-footer-toolbar {
     position: sticky;
-    bottom: 0;
+    bottom: 2rem;
     z-index: 10;
     display: flex;
     justify-content: flex-end;
@@ -235,4 +235,10 @@
     background-color: var(--mud-palette-surface);
     border-top: 1px solid var(--mud-palette-lines-default);
     box-shadow: 0 -2px 8px rgba(0, 0, 0, .06);
+}
+
+@media (max-width: 767px) {
+    .paper-footer-toolbar {
+        bottom: 6.5rem;
+    }
 }

@@ -468,6 +468,123 @@ public class AdminPaperWorkflowTests
         }
     }
 
+    [Fact]
+    public async Task QuestionSelectDialog_Supports_Selected_Tab_Single_Batch_And_Clear_Removal()
+    {
+        var token = Guid.NewGuid().ToString("N");
+        var questionPrefix = $"E2E Picker {token}";
+        var q1Content = $"{questionPrefix} Q1";
+        var q2Content = $"{questionPrefix} Q2";
+        var q3Content = $"{questionPrefix} Q3";
+        var q4Content = $"{questionPrefix} Q4";
+
+        using (var scope = _fixture.Host.Services.CreateScope())
+        {
+            var uowManager = scope.ServiceProvider.GetRequiredService<IUnitOfWorkManager>();
+            var questionRepository = scope.ServiceProvider.GetRequiredService<IQuestionRepository>();
+            var questionManager = scope.ServiceProvider.GetRequiredService<QuestionManager>();
+
+            using var uow = uowManager.Begin();
+            foreach (var content in new[] { q1Content, q2Content, q3Content, q4Content })
+            {
+                var q = await questionManager.CreateAsync(_fixture.TestData.QuestionBank1Id, QuestionType.SingleSelect, content);
+                q.AddOption(Guid.NewGuid(), "Option A", true);
+                q.AddOption(Guid.NewGuid(), "Option B", false);
+                await questionRepository.InsertAsync(q, autoSave: true);
+            }
+
+            await uow.CompleteAsync();
+        }
+
+        var (context, page) = await _fixture.CreateAuthenticatedPageAsync();
+        await using (context)
+        {
+            await page.GotoDomLoadedAsync($"/paper-management/papers/create/{PaperType.Fixed.Value}");
+            await page.WaitForButtonAsync("Add Section");
+            await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Add Section" }).ClickAsync();
+
+            await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Select Questions" }).Nth(0).ClickAsync();
+            var dialog = page.GetByRole(AriaRole.Dialog);
+            await dialog.WaitForAsync();
+
+            // Submit is disabled when 0 questions are selected
+            var submitBtn = dialog.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Submit Selected (0)" });
+            await Assertions.Expect(submitBtn).ToBeDisabledAsync();
+
+            // Empty state in Selected Questions tab can switch back to All Questions
+            await dialog.GetByRole(AriaRole.Tab, new LocatorGetByRoleOptions { Name = "Selected Questions (0)" }).ClickAsync();
+            await dialog.GetByText("No questions selected yet").WaitForAsync();
+            await dialog.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Browse All Questions" }).ClickAsync();
+
+            // Filter and select 4 questions
+            await dialog.GetByLabel("Question Content", new LocatorGetByLabelOptions { Exact = true }).FillAsync(questionPrefix);
+            await dialog.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Search", Exact = true }).ClickAsync();
+            var activePanel = dialog.GetByRole(AriaRole.Tabpanel);
+            await Assertions.Expect(activePanel.Locator("tbody tr")).ToHaveCountAsync(4);
+
+            foreach (var content in new[] { q1Content, q2Content, q3Content, q4Content })
+            {
+                await activePanel.Locator("tr", new LocatorLocatorOptions { HasText = content })
+                    .GetByRole(AriaRole.Checkbox).ClickAsync();
+            }
+
+            await Assertions.Expect(dialog.GetByRole(AriaRole.Tab, new LocatorGetByRoleOptions { Name = "Selected Questions (4)" })).ToBeVisibleAsync();
+            await Assertions.Expect(dialog.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Submit Selected (4)" })).ToBeEnabledAsync();
+
+            // Switch to Selected Questions tab and verify rows + single direct removal
+            await dialog.GetByRole(AriaRole.Tab, new LocatorGetByRoleOptions { Name = "Selected Questions (4)" }).ClickAsync();
+            await Assertions.Expect(activePanel.Locator("tbody tr")).ToHaveCountAsync(4);
+            await activePanel.Locator("tr", new LocatorLocatorOptions { HasText = q1Content })
+                .GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Remove" }).ClickAsync();
+
+            await Assertions.Expect(dialog.GetByRole(AriaRole.Tab, new LocatorGetByRoleOptions { Name = "Selected Questions (3)" })).ToBeVisibleAsync();
+            await Assertions.Expect(activePanel.Locator("tbody tr")).ToHaveCountAsync(3);
+
+            // Batch remove with confirmation popover (cancel then confirm)
+            var batchRemoveBtn = activePanel.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Remove Selected" });
+            await Assertions.Expect(batchRemoveBtn).ToBeDisabledAsync();
+
+            await activePanel.Locator("tr", new LocatorLocatorOptions { HasText = q2Content })
+                .GetByRole(AriaRole.Checkbox).ClickAsync();
+            await activePanel.Locator("tr", new LocatorLocatorOptions { HasText = q3Content })
+                .GetByRole(AriaRole.Checkbox).ClickAsync();
+
+            await activePanel.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Remove Selected (2)" }).ClickAsync();
+            var batchConfirm = page.GetByRole(AriaRole.Alertdialog, new PageGetByRoleOptions { Name = "Remove Selected" });
+            await batchConfirm.GetByText("Remove 2 selected question(s)?").WaitForAsync();
+            await batchConfirm.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Cancel", Exact = true }).ClickAsync();
+            await Assertions.Expect(activePanel.Locator("tbody tr")).ToHaveCountAsync(3);
+
+            await activePanel.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Remove Selected (2)" }).ClickAsync();
+            await batchConfirm.GetByText("Remove 2 selected question(s)?").WaitForAsync();
+            await batchConfirm.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Confirm", Exact = true }).ClickAsync();
+
+            await Assertions.Expect(dialog.GetByRole(AriaRole.Tab, new LocatorGetByRoleOptions { Name = "Selected Questions (1)" })).ToBeVisibleAsync();
+            await Assertions.Expect(activePanel.Locator("tbody tr")).ToHaveCountAsync(1);
+            await activePanel.GetByText(q4Content).WaitForAsync();
+
+            // Verify All Questions tab preserved filter and synced checkbox state
+            await dialog.GetByRole(AriaRole.Tab, new LocatorGetByRoleOptions { Name = "All Questions" }).ClickAsync();
+            await Assertions.Expect(activePanel.Locator("tbody tr")).ToHaveCountAsync(4);
+            (await dialog.GetByLabel("Question Content", new LocatorGetByLabelOptions { Exact = true }).InputValueAsync()).ShouldBe(questionPrefix);
+            await Assertions.Expect(activePanel.Locator("tr", new LocatorLocatorOptions { HasText = q1Content }).GetByRole(AriaRole.Checkbox)).Not.ToBeCheckedAsync();
+            await Assertions.Expect(activePanel.Locator("tr", new LocatorLocatorOptions { HasText = q2Content }).GetByRole(AriaRole.Checkbox)).Not.ToBeCheckedAsync();
+            await Assertions.Expect(activePanel.Locator("tr", new LocatorLocatorOptions { HasText = q3Content }).GetByRole(AriaRole.Checkbox)).Not.ToBeCheckedAsync();
+            await Assertions.Expect(activePanel.Locator("tr", new LocatorLocatorOptions { HasText = q4Content }).GetByRole(AriaRole.Checkbox)).ToBeCheckedAsync();
+
+            // Clear Selected with confirmation popover
+            await dialog.GetByRole(AriaRole.Tab, new LocatorGetByRoleOptions { Name = "Selected Questions (1)" }).ClickAsync();
+            await activePanel.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Clear Selected" }).ClickAsync();
+            var clearConfirm = page.GetByRole(AriaRole.Alertdialog, new PageGetByRoleOptions { Name = "Clear Selected" });
+            await clearConfirm.GetByText("Clear all selected questions?").WaitForAsync();
+            await clearConfirm.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Confirm", Exact = true }).ClickAsync();
+
+            await dialog.GetByText("No questions selected yet").WaitForAsync();
+            await Assertions.Expect(dialog.GetByRole(AriaRole.Tab, new LocatorGetByRoleOptions { Name = "Selected Questions (0)" })).ToBeVisibleAsync();
+            await Assertions.Expect(dialog.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Submit Selected (0)" })).ToBeDisabledAsync();
+        }
+    }
+
     private async Task<Dictionary<string, string>> BuildAjaxHeadersAsync(IBrowserContext context)
     {
         var headers = new Dictionary<string, string>

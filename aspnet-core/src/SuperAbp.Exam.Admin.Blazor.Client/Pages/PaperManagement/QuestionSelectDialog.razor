@@ -11,97 +11,254 @@
 
 <MudDialog>
     <DialogContent>
-        <MudStack Spacing="2">
-            <MudStack Row AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
-                <MudTextField @bind-Value="filterContent"
-                              Label="@L["QuestionContent"]"
-                              T="string"
-                              Immediate="true"
-                              OnKeyUp="FilterOnKeyUp"
-                              Style="min-width: 180px;" />
-                <MudSelect @bind-Value="filterQuestionType"
-                           T="int?"
-                           Label="@L["QuestionType"]"
-                           Clearable="true"
-                           CloseOnSelect="true"
-                           Style="min-width: 140px;">
-                    @foreach (var questionType in questionTypes)
-                    {
-                        <MudSelectItem Value="@((int?)questionType.Key)">@L[$"QuestionType:{questionType.Key}"]</MudSelectItem>
-                    }
-                </MudSelect>
-                <MudSelect @bind-Value="filterQuestionBankId"
-                           T="Guid?"
-                           Label="@L["QuestionBank"]"
-                           Clearable="true"
-                           SearchBox="true"
-                           CloseOnSelect="true"
-                           Style="min-width: 180px;">
-                    @foreach (var questionBank in questionBanks)
-                    {
-                        <MudSelectItem Value="@((Guid?)questionBank.Id)">@questionBank.Title</MudSelectItem>
-                    }
-                </MudSelect>
-                <MudSelect @bind-Value="filterKnowledgePointId"
-                           T="Guid?"
-                           Label="@L["KnowledgePoint"]"
-                           Clearable="true"
-                           SearchBox="true"
-                           CloseOnSelect="true"
-                           Style="min-width: 180px;">
-                    @foreach (var knowledgePoint in knowledgePointOptions)
-                    {
-                        <MudSelectItem Value="@((Guid?)knowledgePoint.Id)">@knowledgePoint.Label</MudSelectItem>
-                    }
-                </MudSelect>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="SearchAsync">
-                    @L["Search"]
-                </MudButton>
-                <MudButton Variant="Variant.Outlined" OnClick="ResetAsync">
-                    @L["Reset"]
-                </MudButton>
-            </MudStack>
-            <MudDataGrid @ref="_grid"
-                         T="QuestionListDto"
-                         ServerData="LoadServerDataAsync"
-                         Hover="true"
-                         Striped="true"
-                         LoadingProgressColor="Color.Primary"
-                         RowsPerPage="10">
-                <Columns>
-                    <TemplateColumn Sortable="false">
-                        <CellTemplate Context="context">
-                            <MudCheckBox T="bool"
-                                         Value="selectedIds.Contains(context.Item.Id)"
-                                         ValueChanged="value => ToggleQuestion(context.Item.Id, value)" />
-                        </CellTemplate>
-                    </TemplateColumn>
-                    <PropertyColumn Property="x => x.QuestionBank" Title="@L["QuestionBank"]" />
-                    <TemplateColumn Title="@L["QuestionType"]" Sortable="false">
-                        <CellTemplate Context="context">
-                            @L[$"QuestionType:{context.Item.QuestionType}"]
-                        </CellTemplate>
-                    </TemplateColumn>
-                    <PropertyColumn Property="x => x.Content" Title="@L["QuestionContent"]" />
-                    <TemplateColumn Title="@L["KnowledgePoint"]" Sortable="false">
-                        <CellTemplate Context="context">
-                            @(context.Item.KnowledgePoints is { Count: > 0 } ? string.Join("、", context.Item.KnowledgePoints) : string.Empty)
-                        </CellTemplate>
-                    </TemplateColumn>
-                </Columns>
-                <PagerContent>
-                    <MudDataGridPager T="QuestionListDto"
-                                      PageSizeOptions="new[] { 10, 20, 30, 40, 50 }" />
-                </PagerContent>
-            </MudDataGrid>
-        </MudStack>
+        <MudTabs ActivePanelIndex="activeTabIndex"
+                 ActivePanelIndexChanged="OnActiveTabIndexChanged"
+                 KeepPanelsAlive="true"
+                 Elevation="0"
+                 Rounded="true">
+            <MudTabPanel Text="@L["AllQuestions"]">
+                <MudStack Spacing="2" Class="pt-3">
+                    <MudStack Row AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+                        <MudTextField @bind-Value="filterContent"
+                                      Label="@L["QuestionContent"]"
+                                      T="string"
+                                      Immediate="true"
+                                      OnKeyUp="FilterOnKeyUp"
+                                      Style="min-width: 180px;" />
+                        <MudSelect @bind-Value="filterQuestionType"
+                                   T="int?"
+                                   Label="@L["QuestionType"]"
+                                   Clearable="true"
+                                   CloseOnSelect="true"
+                                   Style="min-width: 140px;">
+                            @foreach (var questionType in questionTypes)
+                            {
+                                <MudSelectItem Value="@((int?)questionType.Key)">@L[$"QuestionType:{questionType.Key}"]</MudSelectItem>
+                            }
+                        </MudSelect>
+                        <MudSelect @bind-Value="filterQuestionBankId"
+                                   T="Guid?"
+                                   Label="@L["QuestionBank"]"
+                                   Clearable="true"
+                                   SearchBox="true"
+                                   CloseOnSelect="true"
+                                   Style="min-width: 180px;">
+                            @foreach (var questionBank in questionBanks)
+                            {
+                                <MudSelectItem Value="@((Guid?)questionBank.Id)">@questionBank.Title</MudSelectItem>
+                            }
+                        </MudSelect>
+                        <MudSelect @bind-Value="filterKnowledgePointId"
+                                   T="Guid?"
+                                   Label="@L["KnowledgePoint"]"
+                                   Clearable="true"
+                                   SearchBox="true"
+                                   CloseOnSelect="true"
+                                   Style="min-width: 180px;">
+                            @foreach (var knowledgePoint in knowledgePointOptions)
+                            {
+                                <MudSelectItem Value="@((Guid?)knowledgePoint.Id)">@knowledgePoint.Label</MudSelectItem>
+                            }
+                        </MudSelect>
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="SearchAsync">
+                            @L["Search"]
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined" OnClick="ResetAsync">
+                            @L["Reset"]
+                        </MudButton>
+                    </MudStack>
+                    <MudDataGrid @ref="_grid"
+                                 T="QuestionListDto"
+                                 ServerData="LoadServerDataAsync"
+                                 Hover="true"
+                                 Striped="true"
+                                 LoadingProgressColor="Color.Primary"
+                                 RowsPerPage="10">
+                        <Columns>
+                            <TemplateColumn Sortable="false">
+                                <CellTemplate Context="context">
+                                    <MudCheckBox T="bool"
+                                                 Value="selectedIdSet.Contains(context.Item.Id)"
+                                                 ValueChanged="value => ToggleQuestion(context.Item, value)" />
+                                </CellTemplate>
+                            </TemplateColumn>
+                            <PropertyColumn Property="x => x.QuestionBank" Title="@L["QuestionBank"]" />
+                            <TemplateColumn Title="@L["QuestionType"]" Sortable="false">
+                                <CellTemplate Context="context">
+                                    @L[$"QuestionType:{context.Item.QuestionType}"]
+                                </CellTemplate>
+                            </TemplateColumn>
+                            <PropertyColumn Property="x => x.Content" Title="@L["QuestionContent"]" />
+                            <TemplateColumn Title="@L["KnowledgePoint"]" Sortable="false">
+                                <CellTemplate Context="context">
+                                    @(context.Item.KnowledgePoints is { Count: > 0 } ? string.Join("、", context.Item.KnowledgePoints) : string.Empty)
+                                </CellTemplate>
+                            </TemplateColumn>
+                        </Columns>
+                        <PagerContent>
+                            <MudDataGridPager T="QuestionListDto"
+                                              PageSizeOptions="new[] { 10, 20, 30, 40, 50 }" />
+                        </PagerContent>
+                    </MudDataGrid>
+                </MudStack>
+            </MudTabPanel>
+
+            <MudTabPanel Text="@string.Format(L["SelectedQuestionsCount"], selectedQuestions.Count)">
+                <div class="pt-3">
+                    @if (selectedQuestions.Count == 0)
+                {
+                    <MudStack AlignItems="AlignItems.Center" Justify="Justify.Center" Spacing="2" Class="selected-empty-state pa-6">
+                        <MudIcon Icon="@Icons.Material.Outlined.PlaylistAddCheck" Size="Size.Large" Color="Color.Secondary" />
+                        <MudText Typo="Typo.body1" Color="Color.Secondary">@L["NoSelectedQuestions"]</MudText>
+                        <MudButton Variant="Variant.Outlined"
+                                   Color="Color.Primary"
+                                   OnClick="GoToAllQuestionsTab">
+                            @L["GoToSelectQuestions"]
+                        </MudButton>
+                    </MudStack>
+                }
+                else
+                {
+                    <MudStack Spacing="2">
+                        <MudStack Row Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2">
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                                @string.Format(L["SelectedCount"], selectedQuestions.Count)
+                            </MudText>
+                            <MudStack Row AlignItems="AlignItems.Center" Spacing="2">
+                                <div class="popover-anchor">
+                                    <MudButton Variant="Variant.Outlined"
+                                               Color="Color.Error"
+                                               Size="Size.Small"
+                                               Disabled="@(removeCandidateIds.Count == 0)"
+                                               StartIcon="@Icons.Material.Outlined.DeleteSweep"
+                                               OnClick="OpenBatchRemovePopover">
+                                        @GetBatchRemoveButtonText()
+                                    </MudButton>
+                                    <MudPopover Open="batchRemovePopoverOpen"
+                                                AnchorOrigin="Origin.BottomRight"
+                                                TransformOrigin="Origin.TopRight"
+                                                Paper="true"
+                                                Elevation="8"
+                                                Class="pa-3">
+                                        <MudStack Spacing="2" Style="min-width: 220px;" role="alertdialog" aria-label="@L["BatchRemove"]">
+                                            <MudText Typo="Typo.body2">
+                                                @string.Format(L["ConfirmBatchRemoveQuestions"], removeCandidateIds.Count)
+                                            </MudText>
+                                            <MudStack Row Justify="Justify.FlexEnd" Spacing="1">
+                                                <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="CloseConfirmPopovers">
+                                                    @L["Cancel"]
+                                                </MudButton>
+                                                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Error" OnClick="ConfirmBatchRemove">
+                                                    @L["Confirm"]
+                                                </MudButton>
+                                            </MudStack>
+                                        </MudStack>
+                                    </MudPopover>
+                                </div>
+                                <div class="popover-anchor">
+                                    <MudButton Variant="Variant.Outlined"
+                                               Color="Color.Error"
+                                               Size="Size.Small"
+                                               StartIcon="@Icons.Material.Outlined.ClearAll"
+                                               OnClick="OpenClearPopover">
+                                        @L["ClearSelected"]
+                                    </MudButton>
+                                    <MudPopover Open="clearPopoverOpen"
+                                                AnchorOrigin="Origin.BottomRight"
+                                                TransformOrigin="Origin.TopRight"
+                                                Paper="true"
+                                                Elevation="8"
+                                                Class="pa-3">
+                                        <MudStack Spacing="2" Style="min-width: 220px;" role="alertdialog" aria-label="@L["ClearSelected"]">
+                                            <MudText Typo="Typo.body2">
+                                                @L["ConfirmClearSelectedQuestions"]
+                                            </MudText>
+                                            <MudStack Row Justify="Justify.FlexEnd" Spacing="1">
+                                                <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="CloseConfirmPopovers">
+                                                    @L["Cancel"]
+                                                </MudButton>
+                                                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Error" OnClick="ConfirmClearSelected">
+                                                    @L["Confirm"]
+                                                </MudButton>
+                                            </MudStack>
+                                        </MudStack>
+                                    </MudPopover>
+                                </div>
+                            </MudStack>
+                        </MudStack>
+
+                        <MudDataGrid T="QuestionListDto"
+                                     Items="@selectedQuestionItems"
+                                     Hover="true"
+                                     Striped="true"
+                                     Dense="true"
+                                     FixedHeader="true"
+                                     Height="380px"
+                                     SortMode="SortMode.None"
+                                     RowsPerPage="@Math.Max(10, selectedQuestions.Count)">
+                            <Columns>
+                                <TemplateColumn Sortable="false">
+                                    <HeaderTemplate>
+                                        <MudCheckBox T="bool"
+                                                     Value="IsAllSelectedForRemoval"
+                                                     ValueChanged="ToggleAllRemovalSelection"
+                                                     aria-label="@L["All"]" />
+                                    </HeaderTemplate>
+                                    <CellTemplate Context="context">
+                                        <MudCheckBox T="bool"
+                                                     Value="removeCandidateIds.Contains(context.Item.Id)"
+                                                     ValueChanged="value => ToggleRemovalCandidate(context.Item.Id, value)" />
+                                    </CellTemplate>
+                                </TemplateColumn>
+                                <TemplateColumn Title="@L["OrderNumber"]" Sortable="false">
+                                    <CellTemplate Context="context">
+                                        @(GetSelectedOrdinal(context.Item.Id))
+                                    </CellTemplate>
+                                </TemplateColumn>
+                                <PropertyColumn Property="x => x.QuestionBank" Title="@L["QuestionBank"]" Sortable="false" />
+                                <TemplateColumn Title="@L["QuestionType"]" Sortable="false">
+                                    <CellTemplate Context="context">
+                                        @L[$"QuestionType:{context.Item.QuestionType}"]
+                                    </CellTemplate>
+                                </TemplateColumn>
+                                <TemplateColumn Title="@L["QuestionContent"]" Sortable="false">
+                                    <CellTemplate Context="context">
+                                        <MudTooltip Text="@context.Item.Content" Placement="Placement.Top">
+                                            <div class="selected-question-content">@context.Item.Content</div>
+                                        </MudTooltip>
+                                    </CellTemplate>
+                                </TemplateColumn>
+                                <TemplateColumn Title="@L["Actions"]" Sortable="false">
+                                    <CellTemplate Context="context">
+                                        <MudTooltip Text="@L["Remove"]">
+                                            <MudIconButton Icon="@Icons.Material.Outlined.Delete"
+                                                           Color="Color.Error"
+                                                           Size="Size.Small"
+                                                           aria-label="@L["Remove"]"
+                                                           OnClick="() => RemoveSingleQuestion(context.Item.Id)" />
+                                        </MudTooltip>
+                                    </CellTemplate>
+                                </TemplateColumn>
+                            </Columns>
+                        </MudDataGrid>
+                    </MudStack>
+                }
+                </div>
+            </MudTabPanel>
+        </MudTabs>
+
+        <MudOverlay Visible="@(batchRemovePopoverOpen || clearPopoverOpen)"
+                    AutoClose="true"
+                    Style="background-color: transparent;"
+                    OnClosed="CloseConfirmPopovers" />
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel">@L["Cancel"]</MudButton>
         <MudButton Color="Color.Primary"
                    Variant="Variant.Filled"
+                   Disabled="@(selectedQuestions.Count == 0)"
                    OnClick="Submit">
-            @L["Submit"] @string.Format(L["SelectedCount"], selectedIds.Count)
+            @L["Submit"] @string.Format(L["SelectedCount"], selectedQuestions.Count)
         </MudButton>
     </DialogActions>
 </MudDialog>
@@ -114,7 +271,14 @@
     public IReadOnlyList<Guid> ExcludedIds { get; set; } = [];
 
     private MudDataGrid<QuestionListDto> _grid = default!;
-    private readonly HashSet<Guid> selectedIds = [];
+    private readonly List<QuestionListDto> selectedQuestions = [];
+    private IReadOnlyList<QuestionListDto> selectedQuestionItems = [];
+    private readonly HashSet<Guid> selectedIdSet = [];
+    private readonly Dictionary<Guid, int> selectedOrdinalMap = [];
+    private readonly HashSet<Guid> removeCandidateIds = [];
+    private int activeTabIndex;
+    private bool batchRemovePopoverOpen;
+    private bool clearPopoverOpen;
     private string? filterContent;
     private int? filterQuestionType;
     private Guid? filterQuestionBankId;
@@ -123,9 +287,12 @@
     private List<QuestionBankListDto> questionBanks = [];
     private List<KnowledgePointOption> knowledgePointOptions = [];
 
+    private bool IsAllSelectedForRemoval =>
+        selectedQuestions.Count > 0 && selectedQuestions.All(q => removeCandidateIds.Contains(q.Id));
+
     protected override async Task OnInitializedAsync()
     {
-questionTypes = await OptionAppService.GetQuestionTypes();
+        questionTypes = await OptionAppService.GetQuestionTypes();
         var banks = await QuestionBankAppService.GetListAsync(new GetQuestionBanksInput
         {
             SkipCount = 0,
@@ -165,16 +332,143 @@ questionTypes = await OptionAppService.GetQuestionTypes();
         };
     }
 
-    private void ToggleQuestion(Guid questionId, bool isChecked)
+    private void ToggleQuestion(QuestionListDto question, bool isChecked)
     {
         if (isChecked)
         {
-            selectedIds.Add(questionId);
+            if (selectedIdSet.Add(question.Id))
+            {
+                selectedQuestions.Add(question);
+                SyncSelectedQuestions();
+            }
         }
         else
         {
-            selectedIds.Remove(questionId);
+            RemoveSingleQuestion(question.Id);
         }
+    }
+
+    private void RemoveSingleQuestion(Guid questionId)
+    {
+        if (selectedIdSet.Remove(questionId))
+        {
+            selectedQuestions.RemoveAll(q => q.Id == questionId);
+            removeCandidateIds.Remove(questionId);
+            SyncSelectedQuestions();
+        }
+    }
+
+    private void ToggleRemovalCandidate(Guid questionId, bool isChecked)
+    {
+        if (isChecked)
+        {
+            removeCandidateIds.Add(questionId);
+        }
+        else
+        {
+            removeCandidateIds.Remove(questionId);
+        }
+    }
+
+    private void ToggleAllRemovalSelection(bool isChecked)
+    {
+        removeCandidateIds.Clear();
+        if (isChecked)
+        {
+            foreach (var question in selectedQuestions)
+            {
+                removeCandidateIds.Add(question.Id);
+            }
+        }
+    }
+
+    private void OpenBatchRemovePopover()
+    {
+        if (removeCandidateIds.Count == 0)
+        {
+            return;
+        }
+
+        clearPopoverOpen = false;
+        batchRemovePopoverOpen = true;
+    }
+
+    private void OpenClearPopover()
+    {
+        if (selectedQuestions.Count == 0)
+        {
+            return;
+        }
+
+        batchRemovePopoverOpen = false;
+        clearPopoverOpen = true;
+    }
+
+    private void CloseConfirmPopovers()
+    {
+        batchRemovePopoverOpen = false;
+        clearPopoverOpen = false;
+    }
+
+    private void ConfirmBatchRemove()
+    {
+        if (removeCandidateIds.Count > 0)
+        {
+            foreach (var id in removeCandidateIds)
+            {
+                selectedIdSet.Remove(id);
+            }
+
+            selectedQuestions.RemoveAll(q => removeCandidateIds.Contains(q.Id));
+            removeCandidateIds.Clear();
+            SyncSelectedQuestions();
+        }
+
+        CloseConfirmPopovers();
+    }
+
+    private void ConfirmClearSelected()
+    {
+        selectedIdSet.Clear();
+        selectedQuestions.Clear();
+        removeCandidateIds.Clear();
+        SyncSelectedQuestions();
+        CloseConfirmPopovers();
+    }
+
+    private void OnActiveTabIndexChanged(int index)
+    {
+        activeTabIndex = index;
+        CloseConfirmPopovers();
+    }
+
+    private void GoToAllQuestionsTab()
+    {
+        activeTabIndex = 0;
+        CloseConfirmPopovers();
+    }
+
+    private string GetBatchRemoveButtonText()
+    {
+        return removeCandidateIds.Count > 0
+            ? $"{L["BatchRemove"]} ({removeCandidateIds.Count})"
+            : L["BatchRemove"].ToString();
+    }
+
+    private int GetSelectedOrdinal(Guid questionId)
+    {
+        return selectedOrdinalMap.TryGetValue(questionId, out var ordinal) ? ordinal : 0;
+    }
+
+    private void SyncSelectedQuestions()
+    {
+        selectedOrdinalMap.Clear();
+        for (var i = 0; i < selectedQuestions.Count; i++)
+        {
+            selectedOrdinalMap[selectedQuestions[i].Id] = i + 1;
+        }
+
+        selectedQuestionItems = selectedQuestions.ToList();
     }
 
     private async Task SearchAsync()
@@ -204,7 +498,7 @@ questionTypes = await OptionAppService.GetQuestionTypes();
 
     private void Submit()
     {
-        MudDialog.Close(DialogResult.Ok(selectedIds.ToList()));
+        MudDialog.Close(DialogResult.Ok(selectedQuestions.Select(q => q.Id).ToList()));
     }
 
     private void Cancel()
