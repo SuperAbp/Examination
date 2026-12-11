@@ -36,7 +36,7 @@ else if (isAuthorized)
 {
     <MudCard Elevation="0">
         <MudCardContent>
-            <MudStack Spacing="3" Style="max-width: 800px;">
+            <MudStack Spacing="3">
                 <MudSelect @bind-Value="questionBankId"
                            T="Guid?"
                            Label="@L["QuestionBank"]"
@@ -63,7 +63,7 @@ else if (isAuthorized)
                               Lines="12" />
             </MudStack>
         </MudCardContent>
-        <MudCardActions>
+        <MudCardActions Class="gap-1">
             <MudSpacer />
             <MudButton Variant="Variant.Outlined" OnClick="GoBackAsync">@L["Back"]</MudButton>
             <MudButton Variant="Variant.Filled"

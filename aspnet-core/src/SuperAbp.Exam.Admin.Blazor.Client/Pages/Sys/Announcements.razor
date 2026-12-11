@@ -14,7 +14,7 @@
 
 <MudCard Elevation="0">
     <MudCardContent Class="pb-3">
-        <MudStack Row AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+        <MudStack Row AlignItems="AlignItems.End" Spacing="2" Wrap="Wrap.Wrap">
             <MudTextField @bind-Value="filterTitle"
                           Label="@L["Title"]"
                           T="string"
@@ -53,9 +53,14 @@
                 <PropertyColumn Property="x => x.Title" Title="@L["Title"]" />
                 <TemplateColumn Title="@L["IsPublished"]">
                     <CellTemplate Context="context">
-                        <MudChip T="string" Size="Size.Small" Color="@(context.Item.IsPublished ? Color.Success : Color.Default)">
-                            @(context.Item.IsPublished ? L["Yes"] : L["No"])
-                        </MudChip>
+                        @if (context.Item.IsPublished)
+                        {
+                            <MudIcon Icon="@Icons.Material.Filled.Check" Color="Color.Success" Size="Size.Small" Title="@L["Yes"]" />
+                        }
+                        else
+                        {
+                            <MudIcon Icon="@Icons.Material.Filled.Close" Color="Color.Error" Size="Size.Small" Title="@L["No"]" />
+                        }
                     </CellTemplate>
                 </TemplateColumn>
                 <PropertyColumn Property="x => x.ScheduledPublishTime" Title="@L["ScheduledPublishTime"]" />
