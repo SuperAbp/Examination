@@ -287,7 +287,9 @@ public class AdminPaperWorkflowTests
             // Verify persisted paper and total score in list (2 * 6.5 + 1 * 3 = 16)
             var paperRow = page.Locator("tr", new PageLocatorOptions { HasText = paperName });
             await paperRow.WaitForAsync();
-            (await paperRow.InnerTextAsync()).ShouldContain("16");
+            var paperRowText = await paperRow.InnerTextAsync();
+            paperRowText.ShouldContain("Fixed Questions");
+            paperRowText.ShouldContain("16");
 
             // Re-open edit and verify echo
             await paperRow.GetByRole(AriaRole.Button).First.ClickAsync();
@@ -435,9 +437,15 @@ public class AdminPaperWorkflowTests
             page.Url.ShouldEndWith("/paper-management/papers");
 
             // Verify persisted random paper and accurate total score (12) in list
+            await page.GetByLabel("Name", new PageGetByLabelOptions { Exact = true }).FillAsync(paperName);
+            await page.SelectDropdownOptionAsync("Paper Type", "Random Questions");
+            await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Search", Exact = true }).ClickAsync();
+
             var paperRow = page.Locator("tr", new PageLocatorOptions { HasText = paperName });
             await paperRow.WaitForAsync();
-            (await paperRow.InnerTextAsync()).ShouldContain("12");
+            var paperRowText = await paperRow.InnerTextAsync();
+            paperRowText.ShouldContain("Random Questions");
+            paperRowText.ShouldContain("12");
 
             // Re-open edit and verify rule + score echo
             await paperRow.GetByRole(AriaRole.Button).First.ClickAsync();

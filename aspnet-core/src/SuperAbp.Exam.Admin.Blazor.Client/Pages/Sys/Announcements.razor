@@ -70,31 +70,43 @@
                     <CellTemplate Context="context">
                         @if (CanUpdate)
                         {
-                            <MudIconButton Icon="@Icons.Material.Filled.Edit"
-                                           Size="Size.Small"
-                                           Color="Color.Info"
-                                           OnClick="() => OpenEditDialogAsync(context.Item)" />
+                            <MudTooltip Text="@L["Edit"]">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                                               Size="Size.Small"
+                                               Color="Color.Info"
+                                               aria-label="@L["Edit"]"
+                                               OnClick="() => OpenEditDialogAsync(context.Item)" />
+                            </MudTooltip>
                         }
                         @if (!context.Item.IsPublished && CanPublish)
                         {
-                            <MudIconButton Icon="@Icons.Material.Filled.Publish"
-                                           Size="Size.Small"
-                                           Color="Color.Success"
-                                           OnClick="() => PublishAsync(context.Item)" />
+                            <MudTooltip Text="@L["Publish"]">
+                                <MudIconButton Icon="@Icons.Material.Filled.Publish"
+                                               Size="Size.Small"
+                                               Color="Color.Success"
+                                               aria-label="@L["Publish"]"
+                                               OnClick="() => PublishAsync(context.Item)" />
+                            </MudTooltip>
                         }
                         @if (context.Item.IsPublished && CanUnpublish)
                         {
-                            <MudIconButton Icon="@Icons.Material.Filled.Unpublished"
-                                           Size="Size.Small"
-                                           Color="Color.Warning"
-                                           OnClick="() => UnpublishAsync(context.Item)" />
+                            <MudTooltip Text="@L["Unpublish"]">
+                                <MudIconButton Icon="@Icons.Material.Filled.Unpublished"
+                                               Size="Size.Small"
+                                               Color="Color.Warning"
+                                               aria-label="@L["Unpublish"]"
+                                               OnClick="() => UnpublishAsync(context.Item)" />
+                            </MudTooltip>
                         }
                         @if (CanDelete)
                         {
-                            <MudIconButton Icon="@Icons.Material.Filled.Delete"
-                                           Size="Size.Small"
-                                           Color="Color.Error"
-                                           OnClick="() => DeleteAsync(context.Item)" />
+                            <MudTooltip Text="@L["Delete"]">
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                               Size="Size.Small"
+                                               Color="Color.Error"
+                                               aria-label="@L["Delete"]"
+                                               OnClick="() => DeleteAsync(context.Item)" />
+                            </MudTooltip>
                         }
                     </CellTemplate>
                 </TemplateColumn>

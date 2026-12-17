@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using SuperAbp.Exam.ExamManagement.Exams;
 using SuperAbp.Exam.ExamManagement.UserExams;
 using SuperAbp.Exam.Options;
+using SuperAbp.Exam.PaperManagement.Papers;
 using SuperAbp.Exam.QuestionManagement.Questions;
 
 namespace SuperAbp.Exam.Admin.Options;
@@ -12,6 +13,11 @@ public class OptionAdminAppService : ExamAppServiceBase, IOptionAdminAppService
     public virtual Task<Dictionary<int, string>> GetQuestionTypes()
     {
         return SmartEnumOptionHelper.ToDictionaryTask<QuestionType>();
+    }
+
+    public virtual Task<Dictionary<int, string>> GetPaperTypes()
+    {
+        return SmartEnumOptionHelper.ToDictionaryTask<PaperType>();
     }
 
     public virtual Task<Dictionary<int, string>> GetAnswerModes()

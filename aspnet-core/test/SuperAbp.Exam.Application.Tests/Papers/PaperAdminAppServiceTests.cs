@@ -40,6 +40,55 @@ public abstract class PaperAdminAppServiceTests<TStartupModule> : ExamApplicatio
     }
 
     [Fact]
+    public async Task Should_Filter_List_By_PaperType()
+    {
+        var randomPaper = await _paperAppService.CreateAsync(new PaperCreateDto
+        {
+            Name = "Filter Random Paper",
+            PaperType = PaperType.Random.Value,
+            Sections =
+            [
+                new PaperSectionDto
+                {
+                    Title = "Section 1",
+                    ScoreEach = 2m,
+                    Order = 0,
+                    PaperQuestionRules =
+                    [
+                        new PaperQuestionRuleDto
+                        {
+                            QuestionBankId = _testData.QuestionBank1Id,
+                            QuestionType = QuestionType.SingleSelect.Value,
+                            Count = 1,
+                            Score = 2m
+                        }
+                    ]
+                }
+            ]
+        });
+
+        var fixedResult = await _paperAppService.GetListAsync(new GetPapersInput
+        {
+            PaperType = PaperType.Fixed.Value
+        });
+        fixedResult.Items.ShouldContain(p => p.Id == _testData.Paper1Id);
+        fixedResult.Items.ShouldAllBe(p => p.PaperType == PaperType.Fixed.Value);
+
+        var randomResult = await _paperAppService.GetListAsync(new GetPapersInput
+        {
+            PaperType = PaperType.Random.Value
+        });
+        randomResult.Items.ShouldContain(p => p.Id == randomPaper.Id);
+        randomResult.Items.ShouldAllBe(p => p.PaperType == PaperType.Random.Value);
+
+        var invalidResult = await _paperAppService.GetListAsync(new GetPapersInput
+        {
+            PaperType = 999
+        });
+        invalidResult.TotalCount.ShouldBe(0);
+    }
+
+    [Fact]
     public async Task Should_Create_Fixed_Paper_And_Calculate_Total_Score_And_Echo_In_Editor()
     {
         var input = new PaperCreateDto

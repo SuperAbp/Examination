@@ -4,6 +4,7 @@ using Volo.Abp.Modularity;
 using Xunit;
 using SuperAbp.Exam.Admin.Options;
 using SuperAbp.Exam.Options;
+using SuperAbp.Exam.PaperManagement.Papers;
 using System.Threading.Tasks;
 
 namespace SuperAbp.Exam;
@@ -28,5 +29,9 @@ public abstract class OptionAppServiceTests<TStartupModule> : ExamApplicationTes
 
         Dictionary<int, string> adminResult = await _optionAdminAppService.GetQuestionTypes();
         adminResult.Count.ShouldBeGreaterThan(0);
+
+        Dictionary<int, string> paperTypes = await _optionAdminAppService.GetPaperTypes();
+        paperTypes.ShouldContainKey(PaperType.Fixed.Value);
+        paperTypes.ShouldContainKey(PaperType.Random.Value);
     }
 }

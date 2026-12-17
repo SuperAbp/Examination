@@ -15,10 +15,12 @@
 @inject ISnackbar Snackbar
 
 <MudStack Row AlignItems="AlignItems.Center" Spacing="1" Class="mb-4">
-    <MudIconButton Icon="@Icons.Material.Filled.ArrowBack"
-                   Color="Color.Primary"
-                   aria-label="@L["Back"]"
-                   OnClick="GoBackAsync" />
+    <MudTooltip Text="@L["Back"]">
+        <MudIconButton Icon="@Icons.Material.Filled.ArrowBack"
+                       Color="Color.Primary"
+                       aria-label="@L["Back"]"
+                       OnClick="GoBackAsync" />
+    </MudTooltip>
     <MudText Typo="Typo.h4">@(IsEditMode ? L["Edit"] : L["NewQuestion"])</MudText>
 </MudStack>
 
@@ -145,11 +147,13 @@ else if (isAuthorized)
                                             @if (questionType != QuestionType.Judge.Value)
                                             {
                                                 <td>
-                                                    <MudIconButton Icon="@Icons.Material.Filled.Delete"
-                                                                   Size="Size.Small"
-                                                                   Color="Color.Error"
-                                                                   aria-label="@L["Delete"]"
-                                                                   OnClick="() => RemoveOptionAsync(index)" />
+                                                    <MudTooltip Text="@L["Delete"]">
+                                                        <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                                                       Size="Size.Small"
+                                                                       Color="Color.Error"
+                                                                       aria-label="@L["Delete"]"
+                                                                       OnClick="() => RemoveOptionAsync(index)" />
+                                                    </MudTooltip>
                                                 </td>
                                             }
                                         </tr>

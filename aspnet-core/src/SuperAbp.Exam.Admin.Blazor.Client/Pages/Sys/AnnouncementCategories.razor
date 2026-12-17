@@ -43,17 +43,23 @@
                 <MudTd>
                     @if (CanUpdate)
                     {
-                        <MudIconButton Icon="@Icons.Material.Filled.Edit"
-                                       Size="Size.Small"
-                                       Color="Color.Info"
-                                       OnClick="() => OpenEditDialogAsync(context)" />
+                        <MudTooltip Text="@L["Edit"]">
+                            <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                                           Size="Size.Small"
+                                           Color="Color.Info"
+                                           aria-label="@L["Edit"]"
+                                           OnClick="() => OpenEditDialogAsync(context)" />
+                        </MudTooltip>
                     }
                     @if (CanDelete)
                     {
-                        <MudIconButton Icon="@Icons.Material.Filled.Delete"
-                                       Size="Size.Small"
-                                       Color="Color.Error"
-                                       OnClick="() => DeleteAsync(context)" />
+                        <MudTooltip Text="@L["Delete"]">
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                           Size="Size.Small"
+                                           Color="Color.Error"
+                                           aria-label="@L["Delete"]"
+                                           OnClick="() => DeleteAsync(context)" />
+                        </MudTooltip>
                     }
                 </MudTd>
             </RowTemplate>

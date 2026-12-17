@@ -17,6 +17,12 @@ public class OptionController(IOptionAdminAppService optionAppService) : ExamCon
         return await optionAppService.GetQuestionTypes();
     }
 
+    [HttpGet("paper-types")]
+    public async Task<Dictionary<int, string>> GetPaperTypes()
+    {
+        return await optionAppService.GetPaperTypes();
+    }
+
     [HttpGet("answer-modes")]
     public async Task<Dictionary<int, string>> GetAnswerModes()
     {

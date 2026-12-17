@@ -23,6 +23,12 @@ namespace SuperAbp.Exam.Admin.PaperManagement.Papers
             var queryable = await paperRepository.GetQueryableAsync();
 
             queryable = queryable.WhereIf(!input.Name.IsNullOrWhiteSpace(), e => e.Name.Contains(input.Name));
+            if (input.PaperType.HasValue)
+            {
+                queryable = PaperType.TryFromValue(input.PaperType.Value, out var paperType)
+                    ? queryable.Where(e => e.PaperType == paperType)
+                    : queryable.Where(_ => false);
+            }
 
             long totalCount = await AsyncExecuter.CountAsync(queryable);
 

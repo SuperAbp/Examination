@@ -54,9 +54,12 @@
                     <MudStack Row AlignItems="AlignItems.Center" Spacing="1" Style="@(string.Format("padding-left: {0}px;", row.Level * 24))">
                         @if (row.HasChildren)
                         {
-                            <MudIconButton Size="Size.Small"
-                                           Icon="@(IsExpanded(row.Node) ? Icons.Material.Filled.ExpandMore : Icons.Material.Filled.KeyboardArrowRight)"
-                                           OnClick="() => ToggleExpandedAsync(row.Node)" />
+                            <MudTooltip Text="@(IsExpanded(row.Node) ? L["Collapse"] : L["Expand"])">
+                                <MudIconButton Size="Size.Small"
+                                               Icon="@(IsExpanded(row.Node) ? Icons.Material.Filled.ExpandMore : Icons.Material.Filled.KeyboardArrowRight)"
+                                               aria-label="@(IsExpanded(row.Node) ? L["Collapse"] : L["Expand"])"
+                                               OnClick="() => ToggleExpandedAsync(row.Node)" />
+                            </MudTooltip>
                         }
                         else
                         {
@@ -68,25 +71,33 @@
                 <MudTd>
                     @if (CanCreate)
                     {
-                        <MudIconButton Icon="@Icons.Material.Filled.SubdirectoryArrowRight"
-                                       Size="Size.Small"
-                                       Color="Color.Primary"
-                                       aria-label="@L["NewKnowledgePoint"]"
-                                       OnClick="() => OpenCreateDialogAsync(row.Node.Id)" />
+                        <MudTooltip Text="@L["NewKnowledgePoint"]">
+                            <MudIconButton Icon="@Icons.Material.Filled.SubdirectoryArrowRight"
+                                           Size="Size.Small"
+                                           Color="Color.Primary"
+                                           aria-label="@L["NewKnowledgePoint"]"
+                                           OnClick="() => OpenCreateDialogAsync(row.Node.Id)" />
+                        </MudTooltip>
                     }
                     @if (CanUpdate)
                     {
-                        <MudIconButton Icon="@Icons.Material.Filled.Edit"
-                                       Size="Size.Small"
-                                       Color="Color.Info"
-                                       OnClick="() => OpenEditDialogAsync(row.Node)" />
+                        <MudTooltip Text="@L["Edit"]">
+                            <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                                           Size="Size.Small"
+                                           Color="Color.Info"
+                                           aria-label="@L["Edit"]"
+                                           OnClick="() => OpenEditDialogAsync(row.Node)" />
+                        </MudTooltip>
                     }
                     @if (CanDelete)
                     {
-                        <MudIconButton Icon="@Icons.Material.Filled.Delete"
-                                       Size="Size.Small"
-                                       Color="Color.Error"
-                                       OnClick="() => DeleteAsync(row.Node)" />
+                        <MudTooltip Text="@L["Delete"]">
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                           Size="Size.Small"
+                                           Color="Color.Error"
+                                           aria-label="@L["Delete"]"
+                                           OnClick="() => DeleteAsync(row.Node)" />
+                        </MudTooltip>
                     }
                 </MudTd>
             </RowTemplate>

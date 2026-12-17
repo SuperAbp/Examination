@@ -5,14 +5,16 @@
 
 <AuthorizeView>
     <Authorized>
-        <MudBadge Content="@BadgeText"
-                  Color="Color.Error"
-                  Overlap="true">
-            <MudIconButton Icon="@Icons.Material.Filled.Notifications"
-                           Color="Color.Inherit"
-                           OnClick="GoToNotifications"
-                           aria-label="@L["Menu:Notifications"]" />
-        </MudBadge>
+        <MudTooltip Text="@L["Menu:Notifications"]">
+            <MudBadge Content="@BadgeText"
+                      Color="Color.Error"
+                      Overlap="true">
+                <MudIconButton Icon="@Icons.Material.Filled.Notifications"
+                               Color="Color.Inherit"
+                               OnClick="GoToNotifications"
+                               aria-label="@L["Menu:Notifications"]" />
+            </MudBadge>
+        </MudTooltip>
     </Authorized>
 </AuthorizeView>
 

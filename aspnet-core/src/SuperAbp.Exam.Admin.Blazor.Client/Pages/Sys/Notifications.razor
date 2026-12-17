@@ -72,11 +72,13 @@
                     <CellTemplate Context="context">
                         @if (!context.Item.IsRead)
                         {
-                            <MudIconButton Icon="@Icons.Material.Filled.MarkEmailRead"
-                                           Size="Size.Small"
-                                           Color="Color.Primary"
-                                           aria-label="@L["MarkAsRead"]"
-                                           OnClick="() => MarkAsReadAsync(context.Item)" />
+                            <MudTooltip Text="@L["MarkAsRead"]">
+                                <MudIconButton Icon="@Icons.Material.Filled.MarkEmailRead"
+                                               Size="Size.Small"
+                                               Color="Color.Primary"
+                                               aria-label="@L["MarkAsRead"]"
+                                               OnClick="() => MarkAsReadAsync(context.Item)" />
+                            </MudTooltip>
                         }
                     </CellTemplate>
                 </TemplateColumn>

@@ -119,13 +119,14 @@ else if (isAuthorized)
                             </div>
                             @if (sectionIdx > 0)
                             {
-                                <button type="button"
-                                        class="square-action-btn danger"
-                                        title="@L["Delete"]"
-                                        aria-label="@L["Delete"]"
-                                        @onclick="() => RemoveSection(sectionIdx)">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" />
-                                </button>
+                                <MudTooltip Text="@L["Delete"]">
+                                    <button type="button"
+                                            class="square-action-btn danger"
+                                            aria-label="@L["Delete"]"
+                                            @onclick="() => RemoveSection(sectionIdx)">
+                                        <MudIcon Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" />
+                                    </button>
+                                </MudTooltip>
                             }
                         </div>
 
@@ -154,32 +155,35 @@ else if (isAuthorized)
                                                 }
                                             </div>
                                             <div class="paper-question-actions">
-                                                <button type="button"
-                                                        class="square-action-btn danger"
-                                                        title="@L["Delete"]"
-                                                        aria-label="@L["Delete"]"
-                                                        @onclick="() => RemoveQuestion(sectionIdx, questionIdx)">
-                                                    <MudIcon Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" />
-                                                </button>
+                                                <MudTooltip Text="@L["Delete"]">
+                                                    <button type="button"
+                                                            class="square-action-btn danger"
+                                                            aria-label="@L["Delete"]"
+                                                            @onclick="() => RemoveQuestion(sectionIdx, questionIdx)">
+                                                        <MudIcon Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" />
+                                                    </button>
+                                                </MudTooltip>
                                                 @if (questionIdx > 0)
                                                 {
-                                                    <button type="button"
-                                                            class="square-action-btn"
-                                                            title="Move Up"
-                                                            aria-label="Move Up"
-                                                            @onclick="() => MoveQuestion(sectionIdx, questionIdx, -1)">
-                                                        <MudIcon Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small" />
-                                                    </button>
+                                                    <MudTooltip Text="@L["MoveUp"]">
+                                                        <button type="button"
+                                                                class="square-action-btn"
+                                                                aria-label="@L["MoveUp"]"
+                                                                @onclick="() => MoveQuestion(sectionIdx, questionIdx, -1)">
+                                                            <MudIcon Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small" />
+                                                        </button>
+                                                    </MudTooltip>
                                                 }
                                                 @if (questionIdx < section.Questions.Count - 1)
                                                 {
-                                                    <button type="button"
-                                                            class="square-action-btn"
-                                                            title="Move Down"
-                                                            aria-label="Move Down"
-                                                            @onclick="() => MoveQuestion(sectionIdx, questionIdx, 1)">
-                                                        <MudIcon Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Small" />
-                                                    </button>
+                                                    <MudTooltip Text="@L["MoveDown"]">
+                                                        <button type="button"
+                                                                class="square-action-btn"
+                                                                aria-label="@L["MoveDown"]"
+                                                                @onclick="() => MoveQuestion(sectionIdx, questionIdx, 1)">
+                                                            <MudIcon Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Small" />
+                                                        </button>
+                                                    </MudTooltip>
                                                 }
                                             </div>
                                         </div>
@@ -211,10 +215,13 @@ else if (isAuthorized)
                                                 <td>@(rule.KnowledgePointId.HasValue ? GetKnowledgePointName(rule.KnowledgePointId.Value) : "-")</td>
                                                 <td>@rule.Count</td>
                                                 <td>
-                                                    <MudIconButton Icon="@Icons.Material.Filled.Delete"
-                                                                   Size="Size.Small"
-                                                                   Color="Color.Error"
-                                                                   OnClick="() => RemoveRuleAsync(sectionIdx, ruleIdx)" />
+                                                    <MudTooltip Text="@L["Delete"]">
+                                                        <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                                                       Size="Size.Small"
+                                                                       Color="Color.Error"
+                                                                       aria-label="@L["Delete"]"
+                                                                       OnClick="() => RemoveRuleAsync(sectionIdx, ruleIdx)" />
+                                                    </MudTooltip>
                                                 </td>
                                             </tr>
                                         }

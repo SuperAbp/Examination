@@ -14,10 +14,12 @@
 @inject ISnackbar Snackbar
 
 <MudStack Row AlignItems="AlignItems.Center" Spacing="1" Class="mb-4">
-    <MudIconButton Icon="@Icons.Material.Filled.ArrowBack"
-                   Color="Color.Primary"
-                   aria-label="@L["Back"]"
-                   OnClick="GoBackAsync" />
+    <MudTooltip Text="@L["Back"]">
+        <MudIconButton Icon="@Icons.Material.Filled.ArrowBack"
+                       Color="Color.Primary"
+                       aria-label="@L["Back"]"
+                       OnClick="GoBackAsync" />
+    </MudTooltip>
     <MudText Typo="Typo.h4">@L["Import"]</MudText>
     <MudSpacer />
     <MudButton Variant="Variant.Outlined"
