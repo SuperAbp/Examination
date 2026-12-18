@@ -23,10 +23,24 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
+      - name: Install ABP CLI & Restore Blazor Libs
+        run: |
+          dotnet tool install -g Volo.Abp.Studio.Cli
+          cd aspnet-core/src/SuperAbp.Exam.Admin.Blazor
+          abp install-libs
+
+      - name: Build Solution
+        working-directory: aspnet-core
+        run: dotnet build --nologo
+
+      - name: Install Playwright Chromium
+        working-directory: aspnet-core
+        run: pwsh test/SuperAbp.Exam.Admin.Blazor.E2E.Tests/bin/Debug/net10.0/playwright.ps1 install chromium --with-deps
+
       - name: Run Unit Tests
         working-directory: aspnet-core
         run: |
-          dotnet test --nologo --verbosity normal
+          dotnet test --no-build --no-restore --nologo --verbosity normal
 
   deploy-backend:
     needs: build
