@@ -14,6 +14,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v3
 
+      - name: Validate Production JSON Configs
+        run: |
+          python3 -c '
+          import glob, json, sys
+          files = sorted(glob.glob("aspnet-core/src/**/appsettings.Production.json", recursive=True))
+          if not files:
+              sys.exit("No appsettings.Production.json files found")
+          for f in files:
+              with open(f, encoding="utf-8") as fp:
+                  json.load(fp)
+              print(f"OK: {f}")
+          '
+
       - name: Get Tag Name
         id: get_tag
         run: echo "TAG=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
