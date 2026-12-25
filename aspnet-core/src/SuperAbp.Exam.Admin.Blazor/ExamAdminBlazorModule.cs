@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -302,11 +303,14 @@ public class ExamAdminBlazorModule : AbpModule
     {
         var env = context.GetEnvironment();
         var app = context.GetApplicationBuilder();
+        var configuration = context.GetConfiguration();
 
         if (env.IsDevelopment())
         {
             app.UseDeveloperExceptionPage();
         }
+
+        app.UseForwardedHeaders(BuildForwardedHeadersOptions(configuration));
 
         app.UseAbpRequestLocalization();
 
@@ -347,5 +351,33 @@ public class ExamAdminBlazorModule : AbpModule
                 .AddInteractiveWebAssemblyRenderMode()
                 .AddAdditionalAssemblies(builder.ServiceProvider.GetRequiredService<IOptions<AbpRouterOptions>>().Value.AdditionalAssemblies.ToArray());
         });
+    }
+
+    public static ForwardedHeadersOptions BuildForwardedHeadersOptions(IConfiguration configuration)
+    {
+        var cloudflareEnabled = configuration.GetValue<bool>("Cloudflare:Enabled", false);
+        var forwardedHeadersOptions = new ForwardedHeadersOptions
+        {
+            ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+            RequireHeaderSymmetry = false
+        };
+
+        if (cloudflareEnabled)
+        {
+            var ipv4Ranges = configuration.GetSection("Cloudflare:IPv4Ranges").Get<string[]>() ?? Array.Empty<string>();
+            var ipv6Ranges = configuration.GetSection("Cloudflare:IPv6Ranges").Get<string[]>() ?? Array.Empty<string>();
+
+            foreach (var range in ipv4Ranges)
+            {
+                forwardedHeadersOptions.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(range));
+            }
+
+            foreach (var range in ipv6Ranges)
+            {
+                forwardedHeadersOptions.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(range));
+            }
+        }
+
+        return forwardedHeadersOptions;
     }
 }

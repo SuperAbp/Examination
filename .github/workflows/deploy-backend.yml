@@ -40,8 +40,8 @@ jobs:
           abp install-libs
           cd ..
 
-          echo "Publishing Admin Blazor..."
-          dotnet publish SuperAbp.Exam.Admin.Blazor/SuperAbp.Exam.Admin.Blazor.csproj -c Release -o ../publish/AdminBlazor
+          echo "Publishing Admin..."
+          dotnet publish SuperAbp.Exam.Admin.Blazor/SuperAbp.Exam.Admin.Blazor.csproj -c Release -o ../publish/Admin
 
           echo "Install Libs API..."
           cd SuperAbp.Exam.HttpApi.Host

@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
@@ -47,6 +48,26 @@ public class ExamAdminBlazorModuleAuthenticationTests
         oidcOptions.ClientId.ShouldBe("Exam_BlazorServerTiered");
         oidcOptions.ClientSecret.ShouldBe("test-secret");
         oidcOptions.PushedAuthorizationBehavior.ShouldBe(PushedAuthorizationBehavior.Disable);
+    }
+
+    [Fact]
+    public void Configures_ForwardedHeaders_With_Cloudflare_Ranges_When_Enabled()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(
+            [
+                new KeyValuePair<string, string?>("Cloudflare:Enabled", "true"),
+                new KeyValuePair<string, string?>("Cloudflare:IPv4Ranges:0", "173.245.48.0/20"),
+                new KeyValuePair<string, string?>("Cloudflare:IPv6Ranges:0", "2400:cb00::/32")
+            ])
+            .Build();
+
+        var options = global::SuperAbp.Exam.Admin.Blazor.ExamAdminBlazorModule.BuildForwardedHeadersOptions(configuration);
+
+        options.ForwardedHeaders.ShouldBe(ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto);
+        options.RequireHeaderSymmetry.ShouldBeFalse();
+        options.KnownIPNetworks.ShouldContain(System.Net.IPNetwork.Parse("173.245.48.0/20"));
+        options.KnownIPNetworks.ShouldContain(System.Net.IPNetwork.Parse("2400:cb00::/32"));
     }
 
     private static void InvokeConfigureAuthentication(
