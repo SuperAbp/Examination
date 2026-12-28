@@ -19,7 +19,9 @@ public class ExamApplicationAutoMapper : Profile
             .ForMember(dest => dest.CategoryName, opt => opt.MapFrom(src => src.Category != null ? src.Category.Name : null));
         CreateMap<AnnouncementCategory, AnnouncementCategoryDto>();
 
-        CreateMap<Training, TrainingListDto>();
+        CreateMap<Training, TrainingListDto>()
+            .ForMember(dest => dest.TrainingSource, opt => opt.MapFrom(src => src.TrainingSource.Value))
+            .ForMember(dest => dest.UpdatedAt, opt => opt.MapFrom(src => src.LastModificationTime ?? src.CreationTime));
 
         CreateMap<FavoriteWithDetails, FavoriteListDto>();
 

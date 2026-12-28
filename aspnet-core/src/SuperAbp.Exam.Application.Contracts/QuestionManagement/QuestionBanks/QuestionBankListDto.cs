@@ -9,5 +9,7 @@ namespace SuperAbp.Exam.QuestionManagement.QuestionBanks
     public class QuestionBankListDto : FullAuditedEntityDto<Guid>
     {
         public string Title { get; set; }
+
+        public long ContentVersion { get; set; }
     }
 }

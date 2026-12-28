@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard } from '@abp/ng.core';
+import { onlineOnlyGuard } from '../offline/offline.guards';
 import { MistakesComponent } from './mistakes/mistakes.component';
 import { MistakesTrainComponent } from './mistakes/train/train.component';
 import { MyFavoritesComponent } from './my-favorites/my-favorites.component';
@@ -14,10 +14,12 @@ export const routes: Routes = [
       {
         path: 'exams',
         component: MyExamsComponent,
+        canActivate: [onlineOnlyGuard],
       },
       {
         path: 'exams/detail/:id',
         component: ExamDetailComponent,
+        canActivate: [onlineOnlyGuard],
       },
       {
         path: 'favorites',

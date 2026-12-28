@@ -52,4 +52,15 @@ public class TrainingController : ExamController, ITrainingAppService
     {
         await _trainingAppService.SetIsRightAsync(id, right);
     }
+
+    /// <summary>
+    /// 幂等批量同步刷题记录
+    /// </summary>
+    /// <param name="input"></param>
+    /// <returns></returns>
+    [HttpPost("sync")]
+    public async Task<TrainingSyncResultDto> SyncAsync([FromBody] TrainingSyncInput input)
+    {
+        return await _trainingAppService.SyncAsync(input);
+    }
 }

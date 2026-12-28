@@ -55,4 +55,16 @@ public class QuestionBankController : ExamController, IQuestionBankAppService
     {
         return await _questionBankAppService.GetQuestionTypesAsync(id);
     }
+
+    /// <summary>
+    /// 获取题库离线包
+    /// </summary>
+    /// <param name="id">题库Id</param>
+    /// <param name="version">客户端已缓存版本号</param>
+    /// <returns></returns>
+    [HttpGet("{id}/offline-package")]
+    public async Task<QuestionBankOfflinePackageDto> GetOfflinePackageAsync(Guid id, [FromQuery] long? version = null)
+    {
+        return await _questionBankAppService.GetOfflinePackageAsync(id, version);
+    }
 }

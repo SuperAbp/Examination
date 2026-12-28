@@ -1,10 +1,54 @@
 @if (questionBank) {
   <div class="card">
-    <div class="card-header">
-      <span style="cursor: pointer" (click)="goBack()">
-        <i class="fa-solid fa-arrow-left"></i>
-      </span>
-      <h1>{{ questionBank.title }}</h1>
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div class="d-flex align-items-center gap-2">
+        <span style="cursor: pointer" (click)="goBack()">
+          <i class="fa-solid fa-arrow-left"></i>
+        </span>
+        <h1 class="mb-0">{{ questionBank.title }}</h1>
+      </div>
+
+      <div class="d-flex align-items-center gap-2">
+        @if (cacheStatus.hasUpdate) {
+          <span class="badge bg-warning text-dark">缓存有更新</span>
+        } @else if (cacheStatus.downloaded) {
+          <span class="badge bg-success">已缓存（{{ cacheStatus.questionCount ?? 0 }} 题）</span>
+        } @else {
+          <span class="badge bg-secondary">未缓存</span>
+        }
+
+        @if (!(isOffline$ | async)) {
+          <button
+            type="button"
+            class="btn btn-sm"
+            [class.btn-warning]="cacheStatus.hasUpdate"
+            [class.btn-outline-primary]="!cacheStatus.hasUpdate"
+            [disabled]="downloading"
+            (click)="downloadOrUpdateCache()"
+          >
+            @if (downloading) {
+              <i class="fa fa-spinner fa-spin me-1"></i>缓存中...
+            } @else if (cacheStatus.hasUpdate) {
+              更新缓存
+            } @else if (cacheStatus.downloaded) {
+              重新缓存
+            } @else {
+              下载离线缓存
+            }
+          </button>
+        }
+
+        @if (cacheStatus.downloaded) {
+          <button
+            type="button"
+            class="btn btn-outline-danger btn-sm"
+            [disabled]="downloading"
+            (click)="clearCache()"
+          >
+            清除该库缓存
+          </button>
+        }
+      </div>
     </div>
 
     <div class="section">
@@ -28,6 +72,11 @@
         }
       </div>
     </div>
+  </div>
+} @else if (loadError) {
+  <div class="alert alert-warning d-flex justify-content-between align-items-center">
+    <span>{{ loadError }}</span>
+    <button type="button" class="btn btn-primary btn-sm" (click)="goBack()">返回题库</button>
   </div>
 } @else {
   <div class="d-flex justify-content-center">

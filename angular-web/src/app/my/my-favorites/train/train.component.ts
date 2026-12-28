@@ -1,12 +1,10 @@
 import { LocalizationService } from '@abp/ng.core';
 import { Component, inject, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { QuestionService, TrainingService } from '@proxy/controllers';
 import { GetQuestionsInput } from '@proxy/question-management/questions';
 import { GetTrainsInput, TrainingListDto } from '@proxy/training-management';
-import { QuestionNumber } from '@shared/components/question-number/question-number';
 import { TrainComponent, TrainConfig } from '@shared/components/train';
-import { forkJoin } from 'rxjs';
+import { PracticeDataService } from '../../../offline/practice-data.service';
 
 @Component({
   selector: 'app-my-favorites-train',
@@ -24,8 +22,7 @@ export class MyFavoritesTrainComponent implements OnInit {
   questionIds: string[] = [];
   trainingRecords: TrainingListDto[] = [];
 
-  private readonly questionService = inject(QuestionService);
-  private readonly trainingService = inject(TrainingService);
+  private readonly practiceData = inject(PracticeDataService);
   private readonly router = inject(Router);
   private readonly activatedRoute = inject(ActivatedRoute);
   private localizationService = inject(LocalizationService);
@@ -39,7 +36,7 @@ export class MyFavoritesTrainComponent implements OnInit {
     });
   }
 
-  ngOnInit() {
+  async ngOnInit(): Promise<void> {
     this.trainConfig = {
       trainingSource: 2,
       title: this.localizationService.instant('::MyFavorite'),
@@ -59,20 +56,15 @@ export class MyFavoritesTrainComponent implements OnInit {
       getQuestionsInput.content = this.questionContent;
     }
 
-    forkJoin([
-      this.questionService.getList(getQuestionsInput),
-      this.trainingService.getList({
+    const [questionIds, trainingResult] = await Promise.all([
+      this.practiceData.getQuestionIds(getQuestionsInput),
+      this.practiceData.getTrainings({
         trainingSource: 2,
       } as GetTrainsInput),
-    ]).subscribe(([questionsResult, trainingResult]) => {
-      if (questionsResult && questionsResult.items) {
-        this.questionIds = questionsResult.items.map(q => q.id);
-      }
+    ]);
 
-      if (trainingResult && trainingResult.items) {
-        this.trainingRecords = trainingResult.items;
-      }
-    });
+    this.questionIds = questionIds;
+    this.trainingRecords = trainingResult.items ?? [];
   }
 
   goBack(): void {

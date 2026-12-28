@@ -1,6 +1,9 @@
+import { AuthService } from '@abp/ng.core';
 import { Component, inject, OnInit, OnDestroy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NotificationService } from '@proxy/notifications';
+import { Subscription } from 'rxjs';
+import { ServerConnectivityService } from '../../../offline/server-connectivity.service';
 
 @Component({
   selector: 'app-notification-icon',
@@ -24,21 +27,37 @@ import { NotificationService } from '@proxy/notifications';
 })
 export class NotificationIconComponent implements OnInit, OnDestroy {
   private notificationService = inject(NotificationService);
+  private connectivity = inject(ServerConnectivityService);
+  private authService = inject(AuthService);
+  private connectivitySub?: Subscription;
 
   unreadCount = 0;
 
   ngOnInit(): void {
-    this.loadUnreadCount();
+    this.connectivitySub = this.connectivity.isOffline$.subscribe(isOffline => {
+      if (!isOffline) {
+        this.loadUnreadCount();
+      }
+    });
     window.addEventListener('notification-received', this.onNotificationReceived);
   }
 
   ngOnDestroy(): void {
+    this.connectivitySub?.unsubscribe();
     window.removeEventListener('notification-received', this.onNotificationReceived);
   }
 
   private loadUnreadCount(): void {
-    this.notificationService.getUnreadCount().subscribe(count => {
-      this.unreadCount = count;
+    if (this.connectivity.isOffline || !this.authService.isAuthenticated) {
+      return;
+    }
+    this.notificationService.getUnreadCount().subscribe({
+      next: count => {
+        this.unreadCount = count;
+      },
+      error: () => {
+        // Ignore when offline
+      },
     });
   }
 

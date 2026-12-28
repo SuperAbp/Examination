@@ -45,3 +45,15 @@
   --sa-callout-bg: var(--bs-danger-bg-subtle);
   --sa-callout-border: var(--bs-danger-border-subtle);
 }
+
+/* 离线模式下置灰禁用在线专属导航菜单项 */
+body.app-offline-mode a[href="/exams"],
+body.app-offline-mode a[href="/my/exams"],
+body.app-offline-mode a[href="/announcements"],
+body.app-offline-mode a[href="/notifications"],
+body.app-offline-mode a[href^="/account"] {
+  opacity: 0.45 !important;
+  pointer-events: none !important;
+  cursor: not-allowed !important;
+  filter: grayscale(100%);
+}

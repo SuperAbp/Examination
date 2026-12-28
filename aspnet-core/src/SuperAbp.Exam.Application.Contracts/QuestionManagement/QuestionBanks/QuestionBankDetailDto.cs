@@ -11,4 +11,9 @@ public class QuestionBankDetailDto
     /// 备注
     /// </summary>
     public string Remark { get; set; }
+
+    /// <summary>
+    /// 内容版本号
+    /// </summary>
+    public long ContentVersion { get; set; }
 }

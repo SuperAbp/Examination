@@ -42,4 +42,11 @@ public interface IFavoriteAppService : IApplicationService
     /// <param name="questionId">试题Id</param>
     /// <returns></returns>
     Task DeleteAsync(Guid questionId);
+
+    /// <summary>
+    /// 幂等批量同步收藏
+    /// </summary>
+    /// <param name="input"></param>
+    /// <returns></returns>
+    Task<FavoriteSyncResultDto> SyncAsync(FavoriteSyncInput input);
 }

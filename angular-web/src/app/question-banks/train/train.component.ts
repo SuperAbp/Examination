@@ -1,12 +1,10 @@
 import { Component, inject, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { QuestionBankService, QuestionService, TrainingService } from '@proxy/controllers';
 import { QuestionBankDetailDto } from '@proxy/question-management/question-banks';
 import { GetQuestionsInput } from '@proxy/question-management/questions';
 import { GetTrainsInput, TrainingListDto } from '@proxy/training-management';
-import { QuestionNumber } from '@shared/components/question-number/question-number';
 import { TrainComponent, TrainConfig } from '@shared/components/train';
-import { forkJoin } from 'rxjs';
+import { PracticeDataService } from '../../offline/practice-data.service';
 
 @Component({
   selector: 'app-question-banks-train',
@@ -24,9 +22,7 @@ export class QuestionBanksTrainComponent implements OnInit {
   questionIds: string[] = [];
   trainingRecords: TrainingListDto[] = [];
 
-  private readonly questionBankService = inject(QuestionBankService);
-  private readonly questionService = inject(QuestionService);
-  private readonly trainingService = inject(TrainingService);
+  private readonly practiceData = inject(PracticeDataService);
   private readonly router = inject(Router);
   private readonly activatedRoute = inject(ActivatedRoute);
 
@@ -40,35 +36,28 @@ export class QuestionBanksTrainComponent implements OnInit {
     });
   }
 
-  ngOnInit() {
-    forkJoin([
-      this.questionBankService.get(this.questionBankId),
-      this.questionService.getList({
+  async ngOnInit(): Promise<void> {
+    const [{ detail }, questionIds, trainingResult] = await Promise.all([
+      this.practiceData.getQuestionBankDetail(this.questionBankId),
+      this.practiceData.getQuestionIds({
         questionBankId: this.questionBankId,
         questionType: this.type,
         isFavorite: false,
       } as GetQuestionsInput),
-      this.trainingService.getList({
+      this.practiceData.getTrainings({
         questionBankId: this.questionBankId,
         trainingSource: 1,
       } as GetTrainsInput),
-    ]).subscribe(([questionBank, questionsResult, trainingResult]) => {
-      this.questionBank = questionBank;
+    ]);
 
-      this.trainConfig = {
-        trainingSource: 1,
-        title: questionBank.title,
-        mode: this.mode,
-      };
-
-      if (questionsResult && questionsResult.items) {
-        this.questionIds = questionsResult.items.map(q => q.id);
-      }
-
-      if (trainingResult && trainingResult.items) {
-        this.trainingRecords = trainingResult.items;
-      }
-    });
+    this.questionBank = detail;
+    this.trainConfig = {
+      trainingSource: 1,
+      title: detail.title,
+      mode: this.mode,
+    };
+    this.questionIds = questionIds;
+    this.trainingRecords = trainingResult.items ?? [];
   }
 
   goBack(): void {
