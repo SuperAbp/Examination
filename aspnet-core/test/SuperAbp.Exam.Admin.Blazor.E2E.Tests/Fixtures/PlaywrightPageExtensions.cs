@@ -24,9 +24,18 @@ public static class PlaywrightPageExtensions
         return page.GetByRole(AriaRole.Heading, new PageGetByRoleOptions { Name = name }).WaitForAsync();
     }
 
-    public static Task WaitForButtonAsync(this IPage page, string name)
+    public static Task WaitForBlazorInteractiveAsync(this IPage page)
     {
-        return page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = name }).WaitForAsync();
+        return page.Locator("[data-blazor-interactive='true']").WaitForAsync(new LocatorWaitForOptions
+        {
+            State = WaitForSelectorState.Attached
+        });
+    }
+
+    public static async Task WaitForButtonAsync(this IPage page, string name)
+    {
+        await page.WaitForBlazorInteractiveAsync();
+        await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = name }).WaitForAsync();
     }
 
     public static Task SelectDropdownOptionAsync(this IPage page, string label, string optionText)
