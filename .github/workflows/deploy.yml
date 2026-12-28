@@ -70,7 +70,7 @@ jobs:
     secrets: inherit
 
   deploy-all:
-    name: "Package and Deploy to Server"
+    name: "Sync and Deploy to Server"
     needs: [build, deploy-backend, deploy-frontend]
     runs-on: ubuntu-latest
     steps:
@@ -94,45 +94,87 @@ jobs:
           name: frontend
           path: ./publish
 
-      - name: Compress publish folder
-        run: tar -czf deploy.tar.gz -C publish .
+      - name: Sync with rsync and Deploy
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          KEY_FILE="$(mktemp)"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          printf '%s\n' "$SERVER_SSH_KEY" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
 
-      - name: Remove existing file
-        uses: appleboy/ssh-action@v0.1.7
-        with:
-          host: ${{ secrets.SERVER_HOST }}
-          username: ${{ secrets.SERVER_USER }}
-          key: ${{ secrets.SERVER_SSH_KEY }}
-          script: |
-            rm -rf /var/www/exam/deploy/${{ needs.build.outputs.tag }}
+          SSH_CMD="ssh -i $KEY_FILE -o StrictHostKeyChecking=accept-new -o BatchMode=yes"
+          DEPLOY_ROOT="/var/www/exam/deploy"
+          RELEASE_DIR="${DEPLOY_ROOT}/${TAG}"
 
-      - name: Upload compressed file
-        uses: appleboy/scp-action@v0.1.4
-        with:
-          host: ${{ secrets.SERVER_HOST }}
-          username: ${{ secrets.SERVER_USER }}
-          key: ${{ secrets.SERVER_SSH_KEY }}
-          source: "deploy.tar.gz"
-          target: "/var/www/exam/deploy/${{ needs.build.outputs.tag }}"
+          CURRENT_REAL="$(ssh -i "$KEY_FILE" -o StrictHostKeyChecking=accept-new -o BatchMode=yes \
+            "${SERVER_USER}@${SERVER_HOST}" \
+            "target=\$(readlink -f '${DEPLOY_ROOT}/current' 2>/dev/null) && [ -d \"\$target\" ] && echo \"\$target\" || true")"
 
-      - name: Extract file on server
-        uses: appleboy/ssh-action@v0.1.7
-        with:
-          host: ${{ secrets.SERVER_HOST }}
-          username: ${{ secrets.SERVER_USER }}
-          key: ${{ secrets.SERVER_SSH_KEY }}
-          script: |
-            cd /var/www/exam/deploy/${{ needs.build.outputs.tag }}
-            tar -xzvf deploy.tar.gz
-            rm deploy.tar.gz
+          RSYNC_ARGS=(
+            -az
+            --no-owner
+            --no-group
+            --checksum
+            --delete
+            --stats
+            --exclude="Logs/"
+            --exclude="openiddict.pfx"
+            --rsync-path="mkdir -p '${RELEASE_DIR}' && rsync"
+            -e "$SSH_CMD"
+          )
 
-      - name: Run Migration & Restart Service
-        uses: appleboy/ssh-action@v1.0.0
-        with:
-          host: ${{ secrets.SERVER_HOST }}
-          username: ${{ secrets.SERVER_USER }}
-          key: ${{ secrets.SERVER_SSH_KEY }}
-          envs: CONNECTIONSTRINGS__DEFAULT
-          script: |
-            export CONNECTIONSTRINGS__DEFAULT="${{ secrets.CONNECTIONSTRINGS__DEFAULT }}"
-            /var/www/exam/deploy.sh ${{ needs.build.outputs.tag }}
+          if [ -n "$CURRENT_REAL" ] && [ "$CURRENT_REAL" != "$RELEASE_DIR" ]; then
+            RSYNC_ARGS+=(--link-dest="$CURRENT_REAL")
+          fi
+
+          echo "=== Syncing publish folder to ${RELEASE_DIR} ==="
+          rsync "${RSYNC_ARGS[@]}" ./publish/ "${SERVER_USER}@${SERVER_HOST}:${RELEASE_DIR}/"
+
+          echo "=== Running migration & restarting services ==="
+          ssh -i "$KEY_FILE" -o StrictHostKeyChecking=accept-new -o BatchMode=yes \
+            "${SERVER_USER}@${SERVER_HOST}" \
+            "/var/www/exam/deploy.sh '${TAG}'"
+
+          KEEP_RELEASES=3
+          echo "=== Pruning old releases (keeping latest ${KEEP_RELEASES}) ==="
+          ssh -i "$KEY_FILE" -o StrictHostKeyChecking=accept-new -o BatchMode=yes \
+            "${SERVER_USER}@${SERVER_HOST}" \
+            bash -s -- "'${DEPLOY_ROOT}'" "'${TAG}'" "'${KEEP_RELEASES}'" <<'EOF'
+          set -euo pipefail
+
+          DEPLOY_ROOT="$1"
+          TAG="$2"
+          KEEP_RELEASES="$3"
+
+          RELEASE_REAL="$(readlink -f "${DEPLOY_ROOT}/${TAG}" 2>/dev/null || true)"
+          CURRENT_REAL="$(readlink -f "${DEPLOY_ROOT}/current" 2>/dev/null || true)"
+
+          if [ -n "$RELEASE_REAL" ] && [ -d "$RELEASE_REAL" ]; then
+            touch "$RELEASE_REAL"
+          fi
+
+          count=0
+          while IFS= read -r dir; do
+            [ -n "$dir" ] || continue
+            count=$((count + 1))
+            if [ "$count" -le "$KEEP_RELEASES" ]; then
+              continue
+            fi
+
+            dir_real="$(readlink -f "$dir" 2>/dev/null || true)"
+            if [ -z "$dir_real" ] || [ "$dir_real" = "$CURRENT_REAL" ] || [ "$dir_real" = "$RELEASE_REAL" ]; then
+              continue
+            fi
+
+            echo "Removing old release: ${dir}"
+            rm -rf -- "$dir"
+          done < <(
+            find "$DEPLOY_ROOT" -mindepth 1 -maxdepth 1 -type d -name 'v*' -printf '%T@ %p\n' \
+              | sort -rn \
+              | cut -d' ' -f2-
+          )
+          EOF
