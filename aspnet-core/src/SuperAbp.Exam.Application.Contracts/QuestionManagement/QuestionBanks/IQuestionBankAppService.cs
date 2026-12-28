@@ -31,5 +31,13 @@ namespace SuperAbp.Exam.QuestionManagement.QuestionBanks
         /// <param name="id">题库Id</param>
         /// <returns></returns>
         Task<QuestionBankDetailDto> GetAsync(Guid id);
+
+        /// <summary>
+        /// 获取题库离线包
+        /// </summary>
+        /// <param name="id">题库Id</param>
+        /// <param name="version">客户端已缓存版本号</param>
+        /// <returns></returns>
+        Task<QuestionBankOfflinePackageDto> GetOfflinePackageAsync(Guid id, long? version = null);
     }
 }

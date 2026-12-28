@@ -1,7 +1,13 @@
 import { RestService, Rest } from '@abp/ng.core';
 import type { ListResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
-import type { GetTrainsInput, TrainingCreateDto, TrainingListDto } from '../training-management/models';
+import type {
+  GetTrainsInput,
+  TrainingCreateDto,
+  TrainingListDto,
+  TrainingSyncInput,
+  TrainingSyncResultDto,
+} from '../training-management/models';
 
 @Injectable({
   providedIn: 'root',
@@ -36,4 +42,14 @@ export class TrainingService {
       params: { id, right },
     },
     { apiName: this.apiName,...config });
+
+  sync = (input: TrainingSyncInput, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, TrainingSyncResultDto>(
+      {
+        method: 'POST',
+        url: '/api/training/sync',
+        body: input,
+      },
+      { apiName: this.apiName, ...config },
+    );
 }

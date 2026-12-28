@@ -1,9 +1,11 @@
 import { Injectable, inject, OnDestroy } from '@angular/core';
-import { HubConnection, HubConnectionBuilder } from '@microsoft/signalr';
+import { AuthService, EnvironmentService } from '@abp/ng.core';
+import { HubConnection, HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
 import { environment } from '../../../environments/environment';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { NotificationHelper } from '../utils/notification-helper';
 import { BehaviorSubject } from 'rxjs';
+import { ServerConnectivityService } from '../../offline/server-connectivity.service';
 
 export interface NotificationData {
   id: string;
@@ -20,16 +22,24 @@ export interface NotificationData {
 export class NotificationHubService implements OnDestroy {
   private hubConnection?: HubConnection;
   private toaster = inject(ToasterService);
+  private connectivity = inject(ServerConnectivityService);
+  private authService = inject(AuthService);
+  private environmentService = inject(EnvironmentService);
   private progressSubject = new BehaviorSubject<number>(0);
 
   readonly progress$ = this.progressSubject.asObservable();
 
   startConnection(): void {
-    if (this.hubConnection?.state === 'Connected') {
+    if (
+      this.connectivity.isOffline ||
+      !this.authService.isAuthenticated ||
+      this.hubConnection?.state === 'Connected' ||
+      this.hubConnection?.state === 'Connecting'
+    ) {
       return;
     }
 
-    const apiUrl = environment.apis.default.url;
+    const apiUrl = this.environmentService.getApiUrl('Default') || environment.apis.default.url;
     const signalRUrl = apiUrl.replace(/\/$/, '') + '/signalr-hubs/notification';
 
     const getAccessToken = () => {
@@ -41,6 +51,7 @@ export class NotificationHubService implements OnDestroy {
       .withUrl(signalRUrl, {
         accessTokenFactory: getAccessToken,
       })
+      .configureLogging(LogLevel.Warning)
       .withAutomaticReconnect()
       .build();
 
@@ -48,18 +59,16 @@ export class NotificationHubService implements OnDestroy {
 
     this.hubConnection
       .start()
-      .then(() => {
-        console.log('[NotificationHub] Connected');
-      })
-      .catch(error => {
-        console.error('[NotificationHub] Connection error:', error);
+      .catch(() => {
+        // Silently ignore SignalR connection failures when offline or backend unavailable
       });
   }
 
   stopConnection(): void {
     if (this.hubConnection) {
-      this.hubConnection.stop();
+      const conn = this.hubConnection;
       this.hubConnection = undefined;
+      void conn.stop().catch(() => undefined);
     }
   }
 

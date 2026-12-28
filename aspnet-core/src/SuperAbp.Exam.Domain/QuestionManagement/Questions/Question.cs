@@ -1,4 +1,5 @@
-﻿using SuperAbp.Exam.QuestionManagement.Questions.QuestionOptions;
+﻿using SuperAbp.Exam.QuestionManagement.QuestionBanks.Events;
+using SuperAbp.Exam.QuestionManagement.Questions.QuestionOptions;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
@@ -104,5 +105,10 @@ public class Question : FullAuditedAggregateRoot<Guid>, IMultiTenant
         }
         Options.Remove(answer);
         return this;
+    }
+
+    public void NotifyPreviousQuestionBankChanged(Guid oldQuestionBankId)
+    {
+        AddLocalEvent(new QuestionBankContentChangedEvent(oldQuestionBankId));
     }
 }

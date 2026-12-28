@@ -11,21 +11,22 @@ import {
 } from '@angular/core';
 
 import { NgbOffcanvas } from '@ng-bootstrap/ng-bootstrap';
-import { FavoriteService, QuestionService, TrainingService } from '@proxy/controllers';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { QuestionDetailDto } from '@proxy/question-management/questions';
-import { TrainingCreateDto, TrainingListDto } from '@proxy/training-management';
+import { TrainingListDto } from '@proxy/training-management';
 import { QuestionNumberComponent } from '@shared/components/question-number/question-number.component';
 import { SingleChoiceComponent } from '@shared/components/single-choice/single-choice.component';
 import { MultipleChoiceComponent } from '@shared/components/multiple-choice/multiple-choice.component';
 import { FillBlankComponent } from '@shared/components/fill-blank/fill-blank.component';
 import { AnswerSubmission } from '@shared/components/choice-answer';
+import { PracticeDataService } from '../../../offline/practice-data.service';
 
 export interface TrainConfig {
   // 标题（显示在卡片头部）
   title: string;
   // 模式：1=背题模式, 0=练题模式
   mode: number;
-  // 训练来源：1=题库, 2=收藏夹
+  // 训练来源：1=题库, 2=收藏夹, 3=错题本
   trainingSource: number;
 }
 
@@ -57,9 +58,8 @@ export class TrainComponent implements OnChanges {
   incorrectQuestionIds: Set<string> = new Set();
   trainingRecordIds: Map<string, string> = new Map();
 
-  private readonly trainingService = inject(TrainingService);
-  private readonly questionService = inject(QuestionService);
-  private readonly favoriteService = inject(FavoriteService);
+  private readonly practiceData = inject(PracticeDataService);
+  private readonly toaster = inject(ToasterService);
   private readonly offcanvasService = inject(NgbOffcanvas);
 
   openQuestionNumberOffcanvas(content: TemplateRef<any>) {
@@ -144,17 +144,19 @@ export class TrainComponent implements OnChanges {
     this.backClick.emit();
   }
 
-  onQuestionNumberSelected(questionId: string): void {
+  async onQuestionNumberSelected(questionId: string): Promise<void> {
     this.selectedQuestionId = questionId;
 
     const savedState = this.answerMap.get(questionId);
     this.showAnalysis = savedState?.submitted || false;
 
-    this.questionService.get(questionId).subscribe(question => {
-      this.selectedQuestion = question;
-    });
+    try {
+      this.selectedQuestion = await this.practiceData.getQuestionDetail(questionId);
+    } catch (err) {
+      this.toaster.warn(err instanceof Error ? err.message : '加载题目失败');
+    }
 
-    this.checkFavoriteState(questionId);
+    await this.checkFavoriteState(questionId);
 
     if (this.config.mode === 1) {
       this.showAnalysis = true;
@@ -196,22 +198,23 @@ export class TrainComponent implements OnChanges {
 
     const trainingRecordId = this.trainingRecordIds.get(this.selectedQuestionId);
 
-    if (trainingRecordId) {
-      // 已经回答过，调用 setIsRight 更新结果
-      this.trainingService.setIsRight(trainingRecordId, submission.isCorrect).subscribe();
-    } else {
-      // 首次回答，调用 create 创建记录
-      const trainingDto: TrainingCreateDto = {
-        questionBankId: this.selectedQuestion.questionBankId,
+    void this.practiceData
+      .saveTrainingAnswer({
         questionId: this.selectedQuestionId,
+        questionBankId: this.selectedQuestion?.questionBankId ?? '',
         trainingSource: this.config.trainingSource,
         right: submission.isCorrect,
-      };
-
-      this.trainingService.create(trainingDto).subscribe(result => {
-        this.trainingRecordIds.set(this.selectedQuestionId, result.id);
+        existingTrainingId: trainingRecordId,
+        questionMeta: {
+          content: this.selectedQuestion?.content,
+          questionType: this.selectedQuestion?.questionType,
+        },
+      })
+      .then(result => {
+        if (result?.id) {
+          this.trainingRecordIds.set(this.selectedQuestionId, result.id);
+        }
       });
-    }
   }
 
   selectedMultipleChoiceAnswerIds(): Set<string> {
@@ -265,22 +268,17 @@ export class TrainComponent implements OnChanges {
     );
   }
 
-  favorite(): void {
-    if (this.isFavorited) {
-      this.favoriteService.delete(this.selectedQuestionId).subscribe(() => {
-        this.isFavorited = false;
-      });
-    } else {
-      this.favoriteService.create(this.selectedQuestionId).subscribe(() => {
-        this.isFavorited = true;
-      });
-    }
+  async favorite(): Promise<void> {
+    const nextState = !this.isFavorited;
+    this.isFavorited = nextState;
+    await this.practiceData.toggleFavorite(this.selectedQuestionId, nextState, {
+      content: this.selectedQuestion?.content,
+      questionType: this.selectedQuestion?.questionType,
+    });
   }
 
-  private checkFavoriteState(questionId: string): void {
-    this.favoriteService.getByQuestionId(questionId).subscribe(isFavorited => {
-      this.isFavorited = isFavorited;
-    });
+  private async checkFavoriteState(questionId: string): Promise<void> {
+    this.isFavorited = await this.practiceData.isFavorite(questionId);
   }
 
   getCorrectQuestionIds(): Set<string> {

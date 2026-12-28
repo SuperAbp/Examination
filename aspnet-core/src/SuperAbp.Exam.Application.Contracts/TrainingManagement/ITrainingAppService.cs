@@ -31,4 +31,11 @@ public interface ITrainingAppService : IApplicationService
     /// <param name="right"></param>
     /// <returns></returns>
     Task SetIsRightAsync(Guid id, bool right);
+
+    /// <summary>
+    /// 幂等批量同步刷题记录
+    /// </summary>
+    /// <param name="input"></param>
+    /// <returns></returns>
+    Task<TrainingSyncResultDto> SyncAsync(TrainingSyncInput input);
 }

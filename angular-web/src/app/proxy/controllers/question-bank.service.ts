@@ -1,7 +1,12 @@
 import { RestService, Rest } from '@abp/ng.core';
 import type { ListResultDto, PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
-import type { GetQuestionBanksInput, QuestionBankDetailDto, QuestionBankListDto } from '../question-management/question-banks/models';
+import type {
+  GetQuestionBanksInput,
+  QuestionBankDetailDto,
+  QuestionBankListDto,
+  QuestionBankOfflinePackageDto,
+} from '../question-management/question-banks/models';
 
 @Injectable({
   providedIn: 'root',
@@ -34,4 +39,14 @@ export class QuestionBankService {
       url: `/api/question-banks/${id}/question-types`,
     },
     { apiName: this.apiName,...config });
+
+  getOfflinePackage = (id: string, version?: number, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, QuestionBankOfflinePackageDto>(
+      {
+        method: 'GET',
+        url: `/api/question-banks/${id}/offline-package`,
+        params: version !== undefined ? { version } : undefined,
+      },
+      { apiName: this.apiName, ...config },
+    );
 }

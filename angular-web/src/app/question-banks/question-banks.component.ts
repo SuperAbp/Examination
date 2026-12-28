@@ -1,20 +1,29 @@
 import { CoreModule, ListService, PagedResultDto } from '@abp/ng.core';
+import { AsyncPipe } from '@angular/common';
 import { Component, inject, OnInit } from '@angular/core';
 import { Router } from '@angular/router';
 import { NgxDatatableModule } from '@swimlane/ngx-datatable';
-import { NgxDatatableDefaultDirective, NgxDatatableListDirective } from '@abp/ng.theme.shared';
+import {
+  NgxDatatableDefaultDirective,
+  NgxDatatableListDirective,
+  ToasterService,
+} from '@abp/ng.theme.shared';
 import { FormsModule } from '@angular/forms';
-import { QuestionBankService } from '@proxy/controllers';
 import {
   QuestionBankListDto,
   GetQuestionBanksInput,
 } from '@proxy/question-management/question-banks';
+import { from } from 'rxjs';
+import { OfflineQuestionBankRecord } from '../offline/offline-db';
+import { PracticeDataService } from '../offline/practice-data.service';
+import { ServerConnectivityService } from '../offline/server-connectivity.service';
 
 @Component({
   selector: 'app-question-banks',
   templateUrl: './question-banks.component.html',
   providers: [ListService],
   imports: [
+    AsyncPipe,
     CoreModule,
     FormsModule,
     NgxDatatableModule,
@@ -25,22 +34,88 @@ import {
 export class QuestionBanksComponent implements OnInit {
   questionBanks = { items: [], totalCount: 0 } as PagedResultDto<QuestionBankListDto>;
   protected readonly list = inject(ListService<GetQuestionBanksInput>);
-  private readonly questionBankService = inject(QuestionBankService);
+  private readonly practiceData = inject(PracticeDataService);
+  private readonly connectivity = inject(ServerConnectivityService);
+  private readonly toaster = inject(ToasterService);
   private readonly router = inject(Router);
+
+  readonly isOffline$ = this.connectivity.isOffline$;
+  cacheMap = new Map<string, OfflineQuestionBankRecord>();
+  downloadingIds = new Set<string>();
+  downloadingAll = false;
+  downloadAllProgress = '';
 
   filters: Partial<GetQuestionBanksInput> = {
     title: undefined,
   };
 
   ngOnInit() {
+    void this.refreshCacheMap();
     this.list
       .hookToQuery(query => {
         query.title = this.filters.title;
-        return this.questionBankService.getList(query);
+        return from(this.practiceData.getQuestionBanks(query));
       })
       .subscribe(response => {
         this.questionBanks = response;
+        void this.refreshCacheMap();
       });
+  }
+
+  async refreshCacheMap(): Promise<void> {
+    this.cacheMap = await this.practiceData.getQuestionBankCacheMap();
+  }
+
+  isCached(bankId: string): boolean {
+    return Boolean(this.cacheMap.get(bankId)?.downloaded);
+  }
+
+  hasUpdate(row: QuestionBankListDto): boolean {
+    const cached = row.id ? this.cacheMap.get(row.id) : undefined;
+    if (!cached?.downloaded) {
+      return false;
+    }
+    return (row.contentVersion ?? 1) > (cached.contentVersion ?? 0);
+  }
+
+  async downloadBank(row: QuestionBankListDto): Promise<void> {
+    if (!row.id || this.downloadingIds.has(row.id) || this.connectivity.isOffline) {
+      return;
+    }
+    this.downloadingIds.add(row.id);
+    try {
+      const res = await this.practiceData.downloadQuestionBank(row.id);
+      await this.refreshCacheMap();
+      if (res.updated) {
+        this.toaster.success(`已缓存「${row.title}」（共 ${res.questionCount} 题）`);
+      } else {
+        this.toaster.info(`「${row.title}」已是最新缓存`);
+      }
+    } catch {
+      this.toaster.error('下载题库缓存失败，请检查网络连接');
+    } finally {
+      this.downloadingIds.delete(row.id);
+    }
+  }
+
+  async downloadAll(): Promise<void> {
+    if (this.downloadingAll || this.connectivity.isOffline) {
+      return;
+    }
+    this.downloadingAll = true;
+    this.downloadAllProgress = '准备中...';
+    try {
+      const res = await this.practiceData.downloadAllQuestionBanks((done, total) => {
+        this.downloadAllProgress = `${done}/${total}`;
+      });
+      await this.refreshCacheMap();
+      this.toaster.success(`已完成全部题库缓存（共 ${res.total} 个，更新 ${res.updated} 个）`);
+    } catch {
+      this.toaster.error('批量缓存题库失败，请稍后重试');
+    } finally {
+      this.downloadingAll = false;
+      this.downloadAllProgress = '';
+    }
   }
 
   search() {

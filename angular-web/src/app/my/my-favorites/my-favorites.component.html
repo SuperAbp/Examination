@@ -1,6 +1,22 @@
 <div class="card">
-  <div class="card-header">
+  <div class="card-header d-flex justify-content-between align-items-center">
     <h5 class="mb-0">{{ '::Menu:MyFavorite' | abpLocalization }}</h5>
+    @if (!(isOffline$ | async)) {
+      <button
+        type="button"
+        class="btn btn-outline-primary btn-sm"
+        [disabled]="syncingCache"
+        (click)="syncOfflineCache()"
+      >
+        <i
+          class="fa me-1"
+          [class.fa-download]="!syncingCache"
+          [class.fa-spinner]="syncingCache"
+          [class.fa-spin]="syncingCache"
+        ></i>
+        {{ syncingCache ? '同步中...' : '同步离线缓存' }}
+      </button>
+    }
   </div>
   <div class="card-body">
     <form (ngSubmit)="search()" class="mb-3">

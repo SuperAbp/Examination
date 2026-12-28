@@ -1,5 +1,9 @@
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using SmartEnum.EFCore;
+using SuperAbp.Exam.QuestionManagement.QuestionBanks.Events;
 using SuperAbp.Exam.Announcements;
 using SuperAbp.Exam.ExamManagement.Exams;
 using SuperAbp.Exam.ExamManagement.UserExamQuestionReviews;
@@ -124,6 +128,7 @@ public class ExamDbContextInUnitTest : AbpDbContext<ExamDbContextInUnitTest>, IE
 
             b.Property(p => p.Title).IsRequired().HasMaxLength(QuestionBankConsts.MaxTitleLength);
             b.Property(p => p.Remark).HasMaxLength(QuestionBankConsts.MaxRemarkLength);
+            b.Property(p => p.ContentVersion).IsRequired().HasDefaultValue(1L);
         });
 
         builder.Entity<QuestionKnowledgePoint>(b =>
@@ -263,5 +268,50 @@ public class ExamDbContextInUnitTest : AbpDbContext<ExamDbContextInUnitTest>, IE
     {
         base.ConfigureConventions(configurationBuilder);
         configurationBuilder.ConfigureSmartEnum();
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        ChangeTracker.DetectChanges();
+        foreach (var entry in ChangeTracker.Entries())
+        {
+            if (entry.State != EntityState.Modified)
+            {
+                continue;
+            }
+
+            if (entry.Entity is QuestionBank questionBank && !questionBank.IsDeleted)
+            {
+                var titleModified = entry.Property(nameof(QuestionBank.Title)).IsModified;
+                var remarkModified = entry.Property(nameof(QuestionBank.Remark)).IsModified;
+                if (titleModified || remarkModified)
+                {
+                    questionBank.IncrementContentVersion();
+                }
+            }
+
+            if (entry.Entity is Question question)
+            {
+                var bankIdProperty = entry.Property(nameof(Question.QuestionBankId));
+                if (bankIdProperty.IsModified &&
+                    bankIdProperty.OriginalValue is System.Guid oldBankId &&
+                    oldBankId != question.QuestionBankId)
+                {
+                    question.NotifyPreviousQuestionBankChanged(oldBankId);
+                }
+            }
+        }
+
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    protected override void SetModificationAuditProperties(EntityEntry entry)
+    {
+        if (entry.Entity is Training { HasExplicitModificationTime: true })
+        {
+            return;
+        }
+
+        base.SetModificationAuditProperties(entry);
     }
 }

@@ -1,6 +1,21 @@
 <div class="card">
-  <div class="card-header">
+  <div class="card-header d-flex justify-content-between align-items-center">
     <h5 class="mb-0">{{ '::Menu:QuestionBank' | abpLocalization }}</h5>
+    @if (!(isOffline$ | async)) {
+      <button
+        type="button"
+        class="btn btn-outline-primary btn-sm"
+        [disabled]="downloadingAll"
+        (click)="downloadAll()"
+      >
+        <i class="fa" [class.fa-download]="!downloadingAll" [class.fa-spinner]="downloadingAll" [class.fa-spin]="downloadingAll"></i>
+        @if (downloadingAll) {
+          正在缓存 ({{ downloadAllProgress }})
+        } @else {
+          一键缓存全部
+        }
+      </button>
+    }
   </div>
   <div class="card-body">
     <form (ngSubmit)="search()" class="mb-3">
@@ -38,15 +53,53 @@
         prop="title"
       ></ngx-datatable-column>
       <ngx-datatable-column
-        [name]="'Exam::Actions' | abpLocalization"
-        [width]="150"
+        name="离线缓存"
+        [width]="130"
         [canAutoResize]="false"
         [sortable]="false"
       >
         <ng-template ngx-datatable-cell-template let-row="row">
-          <button type="button" class="btn btn-primary btn-sm" (click)="goDetail(row.id)">
-            {{ 'Exam::Detail' | abpLocalization }}
-          </button>
+          @if (hasUpdate(row)) {
+            <span class="badge bg-warning text-dark">有更新</span>
+          } @else if (isCached(row.id)) {
+            <span class="badge bg-success">已缓存</span>
+          } @else {
+            <span class="badge bg-secondary">未缓存</span>
+          }
+        </ng-template>
+      </ngx-datatable-column>
+      <ngx-datatable-column
+        [name]="'Exam::Actions' | abpLocalization"
+        [width]="220"
+        [canAutoResize]="false"
+        [sortable]="false"
+      >
+        <ng-template ngx-datatable-cell-template let-row="row">
+          <div class="d-flex gap-2">
+            <button type="button" class="btn btn-primary btn-sm" (click)="goDetail(row.id)">
+              {{ 'Exam::Detail' | abpLocalization }}
+            </button>
+            @if (!(isOffline$ | async)) {
+              <button
+                type="button"
+                class="btn btn-sm"
+                [class.btn-warning]="hasUpdate(row)"
+                [class.btn-outline-secondary]="!hasUpdate(row)"
+                [disabled]="downloadingIds.has(row.id)"
+                (click)="downloadBank(row)"
+              >
+                @if (downloadingIds.has(row.id)) {
+                  <i class="fa fa-spinner fa-spin"></i>
+                } @else if (hasUpdate(row)) {
+                  更新缓存
+                } @else if (isCached(row.id)) {
+                  重新缓存
+                } @else {
+                  下载缓存
+                }
+              </button>
+            }
+          </div>
         </ng-template>
       </ngx-datatable-column>
     </ngx-datatable>

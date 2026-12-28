@@ -29,5 +29,15 @@ public class QuestionBank : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// </summary>
     public string? Remark { get; set; }
 
+    /// <summary>
+    /// 内容版本号（题库及所属题目/选项/知识点变更时递增）
+    /// </summary>
+    public long ContentVersion { get; protected set; } = 1;
+
     public Guid? TenantId { get; set; }
+
+    public void IncrementContentVersion()
+    {
+        ContentVersion++;
+    }
 }

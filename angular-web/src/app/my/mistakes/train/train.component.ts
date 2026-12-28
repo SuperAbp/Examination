@@ -1,10 +1,9 @@
 import { LocalizationService } from '@abp/ng.core';
 import { Component, inject, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { MistakeService, QuestionService, TrainingService } from '@proxy/controllers';
 import { GetTrainsInput, TrainingListDto } from '@proxy/training-management';
 import { TrainComponent, TrainConfig } from '@shared/components/train';
-import { forkJoin } from 'rxjs';
+import { PracticeDataService } from '../../../offline/practice-data.service';
 
 @Component({
   selector: 'app-mistakes-train',
@@ -22,9 +21,7 @@ export class MistakesTrainComponent implements OnInit {
   questionIds: string[] = [];
   trainingRecords: TrainingListDto[] = [];
 
-  private readonly mistakeService = inject(MistakeService);
-  private readonly questionService = inject(QuestionService);
-  private readonly trainingService = inject(TrainingService);
+  private readonly practiceData = inject(PracticeDataService);
   private readonly router = inject(Router);
   private readonly activatedRoute = inject(ActivatedRoute);
   private localizationService = inject(LocalizationService);
@@ -38,7 +35,7 @@ export class MistakesTrainComponent implements OnInit {
     });
   }
 
-  ngOnInit() {
+  async ngOnInit(): Promise<void> {
     this.trainConfig = {
       trainingSource: 3,
       title: this.localizationService.instant('::Menu:MyMistake'),
@@ -46,42 +43,32 @@ export class MistakesTrainComponent implements OnInit {
     };
 
     if (this.questionId) {
-      forkJoin([
-        this.questionService.get(this.questionId),
-        this.trainingService.getList({
+      const [questionDetail, trainingResult] = await Promise.all([
+        this.practiceData.getQuestionDetail(this.questionId),
+        this.practiceData.getTrainings({
           trainingSource: 3,
         } as GetTrainsInput),
-      ]).subscribe(([questionDetail, trainingResult]) => {
-        if (questionDetail) {
-          this.questionIds = [this.questionId!];
-        }
-
-        if (trainingResult && trainingResult.items) {
-          this.trainingRecords = trainingResult.items;
-        }
-      });
+      ]);
+      if (questionDetail) {
+        this.questionIds = [this.questionId];
+      }
+      this.trainingRecords = trainingResult.items ?? [];
     } else {
-      const getMistakesInput: any = {
-        errorCount: 1,
-        questionType: this.type,
-        questionContent: this.questionContent,
-        maxResultCount: 1000,
-      };
-
-      forkJoin([
-        this.mistakeService.getList(getMistakesInput),
-        this.trainingService.getList({
+      const [mistakesResult, trainingResult] = await Promise.all([
+        this.practiceData.getMistakesList({
+          questionType: this.type,
+          questionContent: this.questionContent,
+          maxResultCount: 1000,
+        }),
+        this.practiceData.getTrainings({
           trainingSource: 3,
         } as GetTrainsInput),
-      ]).subscribe(([mistakesResult, trainingResult]) => {
-        if (mistakesResult && mistakesResult.items) {
-          this.questionIds = mistakesResult.items.map(m => m.questionId);
-        }
+      ]);
 
-        if (trainingResult && trainingResult.items) {
-          this.trainingRecords = trainingResult.items;
-        }
-      });
+      this.questionIds = (mistakesResult.items ?? [])
+        .map(m => m.questionId)
+        .filter((id): id is string => Boolean(id));
+      this.trainingRecords = trainingResult.items ?? [];
     }
   }
 

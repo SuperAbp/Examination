@@ -66,4 +66,15 @@ public class FavoriteController(IFavoriteAppService favoriteAppService) : ExamCo
     {
         await favoriteAppService.DeleteAsync(questionId);
     }
+
+    /// <summary>
+    /// 幂等批量同步收藏
+    /// </summary>
+    /// <param name="input"></param>
+    /// <returns></returns>
+    [HttpPost("sync")]
+    public async Task<FavoriteSyncResultDto> SyncAsync([FromBody] FavoriteSyncInput input)
+    {
+        return await favoriteAppService.SyncAsync(input);
+    }
 }

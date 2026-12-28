@@ -1,13 +1,20 @@
 import { CoreModule, ListService, LocalizationService, PagedResultDto } from '@abp/ng.core';
 import { NgxDatatableModule } from '@swimlane/ngx-datatable';
-import { NgxDatatableDefaultDirective, NgxDatatableListDirective } from '@abp/ng.theme.shared';
+import {
+  NgxDatatableDefaultDirective,
+  NgxDatatableListDirective,
+  ToasterService,
+} from '@abp/ng.theme.shared';
 import { Component, inject, OnInit } from '@angular/core';
-import { FavoriteService, OptionService } from '@proxy/controllers';
+import { OptionService } from '@proxy/controllers';
 import { Router } from '@angular/router';
 import { FavoriteListDto, GetFavoritesInput } from '@proxy/favorites';
-import { DatePipe } from '@angular/common';
+import { AsyncPipe, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { NgSelectComponent } from '@ng-select/ng-select';
+import { from } from 'rxjs';
+import { PracticeDataService } from '../../offline/practice-data.service';
+import { ServerConnectivityService } from '../../offline/server-connectivity.service';
 
 @Component({
   selector: 'app-my-favorites',
@@ -15,6 +22,7 @@ import { NgSelectComponent } from '@ng-select/ng-select';
   styleUrls: ['./my-favorites.component.scss'],
   providers: [ListService],
   imports: [
+    AsyncPipe,
     CoreModule,
     DatePipe,
     FormsModule,
@@ -28,9 +36,14 @@ export class MyFavoritesComponent implements OnInit {
   favorites = { items: [], totalCount: 0 } as PagedResultDto<FavoriteListDto>;
   protected readonly list = inject(ListService<GetFavoritesInput>);
   private localizationService = inject(LocalizationService);
-  private readonly favoriteService = inject(FavoriteService);
+  private readonly practiceData = inject(PracticeDataService);
+  private readonly connectivity = inject(ServerConnectivityService);
+  private readonly toaster = inject(ToasterService);
   private readonly optionService = inject(OptionService);
   private readonly router = inject(Router);
+
+  readonly isOffline$ = this.connectivity.isOffline$;
+  syncingCache = false;
 
   filters = {
     questionContent: null,
@@ -46,7 +59,7 @@ export class MyFavoritesComponent implements OnInit {
       .hookToQuery(query => {
         query.questionContent = this.filters.questionContent || undefined;
         query.questionType = this.filters.questionType ?? undefined;
-        return this.favoriteService.getList(query);
+        return from(this.practiceData.getFavoritesList(query));
       })
       .subscribe(response => {
         this.favorites = response;
@@ -54,12 +67,43 @@ export class MyFavoritesComponent implements OnInit {
   }
 
   loadQuestionTypes() {
-    this.optionService.getQuestionTypes().subscribe(types => {
-      this.questionTypes = Object.entries(types).map(([value, label]) => ({
-        value: Number(value),
-        label: this.localizationService.instant('::QuestionType:' + value),
-      }));
+    const fallbackTypes = [0, 1, 2, 3].map(value => ({
+      value,
+      label: this.localizationService.instant('::QuestionType:' + value),
+    }));
+    if (this.connectivity.isOffline) {
+      this.questionTypes = fallbackTypes;
+      return;
+    }
+    this.optionService.getQuestionTypes().subscribe({
+      next: types => {
+        this.questionTypes = Object.entries(types).map(([value]) => ({
+          value: Number(value),
+          label: this.localizationService.instant('::QuestionType:' + value),
+        }));
+      },
+      error: () => {
+        this.questionTypes = fallbackTypes;
+      },
     });
+  }
+
+  async syncOfflineCache(): Promise<void> {
+    if (this.syncingCache || this.connectivity.isOffline) {
+      return;
+    }
+    this.syncingCache = true;
+    try {
+      const res = await this.practiceData.syncUserPracticePackage();
+      this.toaster.success(
+        `离线缓存已同步（收藏 ${res.favoritesCount} 题，错题 ${res.mistakesCount} 题）`,
+      );
+      this.list.get();
+    } catch {
+      this.toaster.error('同步离线缓存失败，请检查网络连接');
+    } finally {
+      this.syncingCache = false;
+    }
   }
 
   search() {
