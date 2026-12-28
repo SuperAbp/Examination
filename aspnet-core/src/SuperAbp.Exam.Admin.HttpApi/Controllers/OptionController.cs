@@ -1,6 +1,7 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
-using SuperAbp.Exam.Options;
+using SuperAbp.Exam.Admin.Options;
 
 namespace SuperAbp.Exam.Admin.Controllers;
 
@@ -8,35 +9,42 @@ namespace SuperAbp.Exam.Admin.Controllers;
 /// 选项
 /// </summary>
 [Route("api/options")]
-public class OptionController(IOptionAppService optionAppService) : ExamController, IOptionAppService
+public class OptionController(IOptionAdminAppService optionAppService) : ExamController, IOptionAdminAppService
 {
     [HttpGet("question-types")]
-    public Dictionary<int, string> GetQuestionTypes()
+    public async Task<Dictionary<int, string>> GetQuestionTypes()
     {
-        return optionAppService.GetQuestionTypes();
+        return await optionAppService.GetQuestionTypes();
+    }
+
+    [HttpGet("paper-types")]
+    public async Task<Dictionary<int, string>> GetPaperTypes()
+    {
+        return await optionAppService.GetPaperTypes();
     }
 
     [HttpGet("answer-modes")]
-    public Dictionary<int, string> GetAnswerModes()
+    public async Task<Dictionary<int, string>> GetAnswerModes()
     {
-        return optionAppService.GetAnswerModes();
+        return await optionAppService.GetAnswerModes();
     }
 
     [HttpGet("review-modes")]
-    public Dictionary<int, string> GetReviewModes()
+    public async Task<Dictionary<int, string>> GetReviewModes()
     {
-        return optionAppService.GetReviewModes();
+        return await optionAppService.GetReviewModes();
     }
 
     [HttpGet("examination-status")]
-    public Dictionary<int, string> GetExaminationStatus()
+    public async Task<Dictionary<int, string>> GetExaminationStatus()
     {
-        return optionAppService.GetExaminationStatus();
+        return await optionAppService.GetExaminationStatus();
     }
 
     [HttpGet("user-exam-status")]
-    public Dictionary<int, string> GetUserExamStatus()
+    public async Task<Dictionary<int, string>> GetUserExamStatus()
     {
-        return optionAppService.GetUserExamStatus();
+        return await optionAppService.GetUserExamStatus();
     }
 }
+

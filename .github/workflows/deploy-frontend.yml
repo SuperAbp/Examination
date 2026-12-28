@@ -35,8 +35,8 @@ jobs:
 
       - name: Prepare frontend artifact structure
         run: |
-          mkdir -p frontend/admin frontend/web
-          cp -r angular-admin/dist/exam-admin/browser/* frontend/admin/
+          mkdir -p frontend/ng-admin frontend/web
+          cp -r angular-admin/dist/exam-admin/browser/* frontend/ng-admin/
           cp -r angular-web/dist/exam-web/browser/* frontend/web/
 
       - name: Upload frontend artifact

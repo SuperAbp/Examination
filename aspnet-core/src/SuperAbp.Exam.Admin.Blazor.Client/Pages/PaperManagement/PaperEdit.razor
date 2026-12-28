@@ -1,0 +1,802 @@
+@inherits ExamComponentBase
+@using System.Text.Json
+@using SuperAbp.Exam.Admin.PaperManagement.Papers
+@using SuperAbp.Exam.Admin.QuestionManagement.Questions
+@using SuperAbp.Exam.Admin.QuestionManagement.QuestionBanks
+@using SuperAbp.Exam.Admin.KnowledgePoints
+@using SuperAbp.Exam.Admin.Options
+@using PaperTypeEnum = SuperAbp.Exam.PaperManagement.Papers.PaperType
+@inject IPaperAdminAppService PaperAppService
+@inject IQuestionAdminAppService QuestionAppService
+@inject IQuestionBankAdminAppService QuestionBankAppService
+@inject IKnowledgePointAdminAppService KnowledgePointAppService
+@inject IOptionAdminAppService OptionAppService
+@inject IAuthorizationService Authorization
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject NavigationManager Navigation
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject IJSRuntime JavaScript
+
+<MudStack Row Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-4">
+    <MudText Typo="Typo.h4">@(IsEditMode ? L["Edit"] : L["NewPaper"])</MudText>
+    <MudButton Variant="Variant.Filled"
+               Color="Color.Primary"
+               OnClick="GoBackAsync">
+        @L["Back"]
+    </MudButton>
+</MudStack>
+
+@if (loading)
+{
+    <MudProgressLinear Indeterminate Color="Color.Primary" />
+}
+else if (isAuthorized)
+{
+    <div class="paper-editor-body">
+        <MudGrid Spacing="3">
+            <MudItem xs="12" md="@(IsFixed ? 9 : 12)" lg="@(IsFixed ? 10 : 12)">
+                <MudCard id="exam-config" Elevation="0" Outlined="true" Class="exam-config-card mb-4">
+                    <MudCardHeader Class="exam-config-header">
+                        <CardHeaderContent>
+                            <MudText Typo="Typo.subtitle1" Style="font-weight: 600;">@L["ExamConfig"]</MudText>
+                        </CardHeaderContent>
+                    </MudCardHeader>
+                    <MudCardContent>
+                        <MudStack Spacing="3">
+                            <MudTextField @bind-Value="name"
+                                          Label="@L["Name"]"
+                                          T="string"
+                                          Immediate="true" />
+                            <MudTextField @bind-Value="description"
+                                          Label="@L["Description"]"
+                                          T="string"
+                                          Lines="4" />
+                            <MudStack Row AlignItems="AlignItems.Center" Spacing="2">
+                                <MudText>@L["TotalScore"]</MudText>
+                                <MudText Typo="Typo.subtitle1" Style="font-weight: 600;">@TotalScore.ToString("0.##")</MudText>
+                            </MudStack>
+                        </MudStack>
+                    </MudCardContent>
+                </MudCard>
+
+                <MudStack Row Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-3">
+                    <MudText Typo="Typo.subtitle1">@L["Questions"]</MudText>
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               OnClick="AddSection">
+                        @L["AddSection"]
+                    </MudButton>
+                </MudStack>
+
+                @for (var sectionIndex = 0; sectionIndex < sections.Count; sectionIndex++)
+                {
+                    var sectionIdx = sectionIndex;
+                    var section = sections[sectionIndex];
+                    var hasSectionBody = IsFixed ? section.Questions.Count > 0 : section.Rules.Count > 0;
+                    <MudPaper id="@($"section-{sectionIdx}")" Class="section-card mb-3" Outlined="true" Elevation="0">
+                        <div class="section-header-bar @(hasSectionBody ? "has-body" : "")">
+                            <div class="section-header-controls">
+                                <div class="section-title-field">
+                                    <MudTextField T="string"
+                                                  Value="section.Title"
+                                                  ValueChanged="value => OnSectionTitleChanged(section, value)"
+                                                  Variant="Variant.Outlined"
+                                                  Margin="Margin.Dense"
+                                                  Placeholder="@string.Format(L["Placeholder"], L["Title"])"
+                                                  aria-label="@L["Title"]" />
+                                </div>
+                                <div class="section-score-inline">
+                                    <span>@string.Format(L["TotalQuestionCount{0}"], GetSectionQuestionCount(section))</span>
+                                    <span>@L["PerQuestionPrefix"]</span>
+                                    <div class="section-score-field">
+                                        <MudNumericField T="decimal"
+                                                         Value="section.ScoreEach"
+                                                         ValueChanged="value => OnScoreEachChanged(sectionIdx, value)"
+                                                         Variant="Variant.Outlined"
+                                                         Margin="Margin.Dense"
+                                                         Min="0"
+                                                         Step="0.5m"
+                                                         aria-label="@L["ScoreEach"]" />
+                                    </div>
+                                    <span>@L["ScoreUnit"]</span>
+                                </div>
+                                @if (IsFixed)
+                                {
+                                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="() => SelectQuestionsAsync(sectionIdx)">
+                                        @L["SelectQuestions"]
+                                    </MudButton>
+                                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="() => RandomPickAsync(sectionIdx)">
+                                        @L["RandomlySelectQuestions"]
+                                    </MudButton>
+                                }
+                                else
+                                {
+                                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="() => AddRuleAsync(sectionIdx)">
+                                        @L["AddRule"]
+                                    </MudButton>
+                                }
+                            </div>
+                            @if (sectionIdx > 0)
+                            {
+                                <MudTooltip Text="@L["Delete"]">
+                                    <button type="button"
+                                            class="square-action-btn danger"
+                                            aria-label="@L["Delete"]"
+                                            @onclick="() => RemoveSection(sectionIdx)">
+                                        <MudIcon Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" />
+                                    </button>
+                                </MudTooltip>
+                            }
+                        </div>
+
+                        @if (IsFixed)
+                        {
+                            @if (section.Questions.Count > 0)
+                            {
+                                <div class="paper-question-list">
+                                    @for (var questionIndex = 0; questionIndex < section.Questions.Count; questionIndex++)
+                                    {
+                                        var questionIdx = questionIndex;
+                                        var question = section.Questions[questionIndex];
+                                        <div id="@($"question-{sectionIdx}-{questionIdx}")" class="paper-question-item">
+                                            <div class="paper-question-main">
+                                                <div class="paper-question-stem">@(questionIdx + 1)、@(question.Detail?.Content)</div>
+                                                @if (question.Detail is { Options.Count: > 0 })
+                                                {
+                                                    <QuestionOptionsView Options="@ToOptionViewModels(question.Detail)" />
+                                                }
+                                                @if (!string.IsNullOrWhiteSpace(question.Detail?.Analysis))
+                                                {
+                                                    <div class="paper-question-analysis">
+                                                        <div class="analysis-title">@L["Analysis"]</div>
+                                                        <div class="analysis-body">@question.Detail.Analysis</div>
+                                                    </div>
+                                                }
+                                            </div>
+                                            <div class="paper-question-actions">
+                                                <MudTooltip Text="@L["Delete"]">
+                                                    <button type="button"
+                                                            class="square-action-btn danger"
+                                                            aria-label="@L["Delete"]"
+                                                            @onclick="() => RemoveQuestion(sectionIdx, questionIdx)">
+                                                        <MudIcon Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" />
+                                                    </button>
+                                                </MudTooltip>
+                                                @if (questionIdx > 0)
+                                                {
+                                                    <MudTooltip Text="@L["MoveUp"]">
+                                                        <button type="button"
+                                                                class="square-action-btn"
+                                                                aria-label="@L["MoveUp"]"
+                                                                @onclick="() => MoveQuestion(sectionIdx, questionIdx, -1)">
+                                                            <MudIcon Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small" />
+                                                        </button>
+                                                    </MudTooltip>
+                                                }
+                                                @if (questionIdx < section.Questions.Count - 1)
+                                                {
+                                                    <MudTooltip Text="@L["MoveDown"]">
+                                                        <button type="button"
+                                                                class="square-action-btn"
+                                                                aria-label="@L["MoveDown"]"
+                                                                @onclick="() => MoveQuestion(sectionIdx, questionIdx, 1)">
+                                                            <MudIcon Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Small" />
+                                                        </button>
+                                                    </MudTooltip>
+                                                }
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        }
+                        else if (section.Rules.Count > 0)
+                        {
+                            <div class="pa-4">
+                                <MudSimpleTable Bordered="true" Hover="false" Dense="true">
+                                    <thead>
+                                        <tr>
+                                            <th>@L["QuestionBank"]</th>
+                                            <th>@L["QuestionType"]</th>
+                                            <th>@L["KnowledgePoint"]</th>
+                                            <th>@L["Count"]</th>
+                                            <th>@L["Actions"]</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @for (var ruleIndex = 0; ruleIndex < section.Rules.Count; ruleIndex++)
+                                        {
+                                            var ruleIdx = ruleIndex;
+                                            var rule = section.Rules[ruleIndex];
+                                            <tr>
+                                                <td>@GetQuestionBankName(rule.QuestionBankId)</td>
+                                                <td>@L[$"QuestionType:{rule.QuestionType}"]</td>
+                                                <td>@(rule.KnowledgePointId.HasValue ? GetKnowledgePointName(rule.KnowledgePointId.Value) : "-")</td>
+                                                <td>@rule.Count</td>
+                                                <td>
+                                                    <MudTooltip Text="@L["Delete"]">
+                                                        <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                                                       Size="Size.Small"
+                                                                       Color="Color.Error"
+                                                                       aria-label="@L["Delete"]"
+                                                                       OnClick="() => RemoveRuleAsync(sectionIdx, ruleIdx)" />
+                                                    </MudTooltip>
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </MudSimpleTable>
+                            </div>
+                        }
+                    </MudPaper>
+                }
+            </MudItem>
+
+            @if (IsFixed)
+            {
+                <MudItem xs="12" md="3" lg="2" Class="d-none d-md-block">
+                    <nav class="paper-anchor-nav" aria-label="@L["ExamConfig"]">
+                        <ul class="anchor-tree">
+                            <li>
+                                <button type="button"
+                                        class="anchor-link @(activeAnchorId == "exam-config" ? "active" : "")"
+                                        @onclick="@(() => ScrollToAnchorAsync("exam-config"))">
+                                    @L["ExamConfig"]
+                                </button>
+                            </li>
+                            @for (var navSectionIndex = 0; navSectionIndex < sections.Count; navSectionIndex++)
+                            {
+                                var navSecIdx = navSectionIndex;
+                                var navSection = sections[navSectionIndex];
+                                var sectionAnchorId = $"section-{navSecIdx}";
+                                var sectionTitleText = string.IsNullOrWhiteSpace(navSection.Title)
+                                    ? string.Format(L["SectionOrdinalTitle"], DisplayHelpers.SimplifiedOrdinal(navSecIdx + 1))
+                                    : navSection.Title;
+                                <li>
+                                    <button type="button"
+                                            class="anchor-link @(activeAnchorId == sectionAnchorId ? "active" : "")"
+                                            @onclick="@(() => ScrollToAnchorAsync(sectionAnchorId))">
+                                        @sectionTitleText
+                                    </button>
+                                    @if (navSection.Questions.Count > 0)
+                                    {
+                                        <ul class="anchor-children">
+                                            @for (var navQuestionIndex = 0; navQuestionIndex < navSection.Questions.Count; navQuestionIndex++)
+                                            {
+                                                var navQIdx = navQuestionIndex;
+                                                var questionAnchorId = $"question-{navSecIdx}-{navQIdx}";
+                                                <li>
+                                                    <button type="button"
+                                                            class="anchor-link anchor-child-link @(activeAnchorId == questionAnchorId ? "active" : "")"
+                                                            @onclick="@(() => ScrollToAnchorAsync(questionAnchorId))">
+                                                        @string.Format(L["QuestionOrdinalTitle"], navQIdx + 1)
+                                                    </button>
+                                                </li>
+                                            }
+                                        </ul>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    </nav>
+                </MudItem>
+            }
+        </MudGrid>
+
+        <div class="paper-footer-toolbar">
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       Disabled="saving"
+                       OnClick="SaveAsync">
+                @L["Submit"]
+            </MudButton>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public Guid? PaperId { get; set; }
+
+    [Parameter]
+    public int PaperType { get; set; }
+
+    private bool loading = true;
+    private bool isAuthorized;
+    private bool saving;
+    private int activePaperType;
+    private string activeAnchorId = "exam-config";
+    private string name = string.Empty;
+    private string? description;
+    private readonly List<PaperSectionEditModel> sections = [];
+
+    private Dictionary<int, string> questionTypes = [];
+    private List<QuestionBankListDto> questionBanks = [];
+    private List<KnowledgePointOption> knowledgePointOptions = [];
+
+    private bool IsEditMode => PaperId.HasValue;
+
+    private bool IsFixed => activePaperType == PaperTypeEnum.Fixed.Value;
+
+    private decimal TotalScore => IsFixed
+        ? sections.Sum(s => s.Questions.Count * s.ScoreEach)
+        : sections.Sum(s => s.Rules.Sum(r => r.Count) * s.ScoreEach);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var requiredPolicy = IsEditMode ? ExamPermissions.Papers.Update : ExamPermissions.Papers.Create;
+            isAuthorized = (await Authorization.AuthorizeAsync(authState.User, requiredPolicy)).Succeeded;
+            if (!isAuthorized)
+            {
+                Navigation.NavigateTo("/Account/AccessDenied", forceLoad: true);
+                return;
+            }
+
+            activePaperType = PaperType == PaperTypeEnum.Random.Value
+                ? PaperTypeEnum.Random.Value
+                : PaperTypeEnum.Fixed.Value;
+            questionTypes = await OptionAppService.GetQuestionTypes();
+
+            if ((await Authorization.AuthorizeAsync(authState.User, ExamPermissions.QuestionBanks.Default)).Succeeded)
+            {
+                var banks = await QuestionBankAppService.GetListAsync(new GetQuestionBanksInput
+                {
+                    SkipCount = 0,
+                    MaxResultCount = 100
+                });
+                questionBanks = banks.Items.ToList();
+            }
+
+            if ((await Authorization.AuthorizeAsync(authState.User, ExamPermissions.KnowledgePoints.Default)).Succeeded)
+            {
+                var knowledgePoints = await KnowledgePointAppService.GetAllAsync(new GetKnowledgePointsInput());
+                knowledgePointOptions = FlattenKnowledgePoints(knowledgePoints.Items, 0);
+            }
+
+            if (IsEditMode)
+            {
+                var editor = await PaperAppService.GetEditorAsync(PaperId!.Value);
+                activePaperType = editor.PaperType;
+                name = editor.Name;
+                description = editor.Description;
+                sections.AddRange(editor.Sections.Select(ToSectionModel));
+
+                if (IsFixed && (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.Questions.Default)).Succeeded)
+                {
+                    var questionIds = sections
+                        .SelectMany(s => s.Questions.Select(q => q.QuestionId))
+                        .ToList();
+                    if (questionIds.Count > 0)
+                    {
+                        var details = await QuestionAppService.GetListWithDetailAsync(new GetQuestionWithDetailInput
+                        {
+                            IncludeIds = questionIds
+                        });
+                        var detailMap = details.ToDictionary(d => d.Id);
+                        foreach (var question in sections.SelectMany(s => s.Questions))
+                        {
+                            question.Detail = detailMap.GetValueOrDefault(question.QuestionId);
+                        }
+                    }
+                }
+            }
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private PaperSectionEditModel ToSectionModel(PaperCreateOrUpdateDtoBase.PaperSectionDto section)
+    {
+        var scoreEach = section.ScoreEach > 0
+            ? section.ScoreEach
+            : (section.PaperQuestions.FirstOrDefault()?.Score ?? 1);
+
+        return new PaperSectionEditModel
+        {
+            Id = section.Id,
+            Title = section.Title,
+            ScoreEach = scoreEach,
+            Remark = section.Remark,
+            Questions = section.PaperQuestions
+                .Select(q => new PaperQuestionEditModel
+                {
+                    QuestionId = q.QuestionId,
+                    Score = scoreEach
+                })
+                .ToList(),
+            Rules = section.PaperQuestionRules
+                .Select(r => new PaperRuleEditModel
+                {
+                    Id = r.Id,
+                    QuestionBankId = r.QuestionBankId,
+                    QuestionType = r.QuestionType,
+                    Count = r.Count,
+                    Score = r.Score,
+                    KnowledgePointId = r.KnowledgePointId
+                })
+                .ToList()
+        };
+    }
+
+    private void AddSection()
+    {
+        sections.Add(new PaperSectionEditModel
+        {
+            Title = string.Format(L["SectionOrdinalTitle"], DisplayHelpers.SimplifiedOrdinal(sections.Count + 1)),
+            ScoreEach = 1
+        });
+    }
+
+    private void RemoveSection(int sectionIndex)
+    {
+        sections.RemoveAt(sectionIndex);
+    }
+
+    private void OnSectionTitleChanged(PaperSectionEditModel section, string value)
+    {
+        section.Title = value;
+    }
+
+    private void OnScoreEachChanged(int sectionIndex, decimal value)
+    {
+        var section = sections[sectionIndex];
+        section.ScoreEach = value;
+        if (IsFixed)
+        {
+            foreach (var question in section.Questions)
+            {
+                question.Score = value;
+            }
+        }
+    }
+
+    private int GetSectionQuestionCount(PaperSectionEditModel section)
+    {
+        return IsFixed ? section.Questions.Count : section.Rules.Sum(r => r.Count);
+    }
+
+    private async Task ScrollToAnchorAsync(string anchorId)
+    {
+        activeAnchorId = anchorId;
+        var encodedAnchorId = JsonSerializer.Serialize(anchorId);
+        await JavaScript.InvokeVoidAsync(
+            "eval",
+            $"document.getElementById({encodedAnchorId})?.scrollIntoView({{ behavior: 'smooth', block: 'start' }})");
+    }
+
+    private async Task SelectQuestionsAsync(int sectionIndex)
+    {
+        var parameters = new DialogParameters<QuestionSelectDialog>();
+        parameters.Add(x => x.ExcludedIds, GetAllQuestionIds());
+        var options = new DialogOptions { MaxWidth = MaxWidth.ExtraLarge, FullWidth = true };
+
+        var dialog = await DialogService.ShowAsync<QuestionSelectDialog>(L["SelectQuestions"], parameters, options);
+        var result = await dialog.Result;
+
+        if (result is { Canceled: false, Data: IReadOnlyList<Guid> selectedIds } && selectedIds.Count > 0)
+        {
+            var details = await QuestionAppService.GetListWithDetailAsync(new GetQuestionWithDetailInput
+            {
+                IncludeIds = selectedIds.ToList()
+            });
+            var section = sections[sectionIndex];
+            foreach (var detail in details)
+            {
+                section.Questions.Add(new PaperQuestionEditModel
+                {
+                    QuestionId = detail.Id,
+                    Score = section.ScoreEach,
+                    Detail = detail
+                });
+            }
+        }
+    }
+
+    private async Task RandomPickAsync(int sectionIndex)
+    {
+        var parameters = new DialogParameters<QuestionRandomDialog>();
+        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true };
+
+        var dialog = await DialogService.ShowAsync<QuestionRandomDialog>(L["RandomlySelectQuestions"], parameters, options);
+        var result = await dialog.Result;
+
+        if (result is { Canceled: false, Data: QuestionRandomDialog.RandomPickRequest request })
+        {
+            var details = await QuestionAppService.GetListWithDetailAsync(new GetQuestionWithDetailInput
+            {
+                QuestionBankId = request.QuestionBankId,
+                QuestionType = request.QuestionType,
+                Count = request.Count,
+                ExcludeIds = GetAllQuestionIds()
+            });
+            var section = sections[sectionIndex];
+            foreach (var detail in details)
+            {
+                section.Questions.Add(new PaperQuestionEditModel
+                {
+                    QuestionId = detail.Id,
+                    Score = section.ScoreEach,
+                    Detail = detail
+                });
+            }
+        }
+    }
+
+    private async Task AddRuleAsync(int sectionIndex)
+    {
+        var parameters = new DialogParameters<RuleRandomDialog>();
+        parameters.Add(x => x.ExistingRules, sections[sectionIndex].Rules
+            .Select(r => new RuleRandomDialog.RuleSeed(r.QuestionBankId, r.QuestionType, r.KnowledgePointId, r.Count))
+            .ToList());
+        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true };
+
+        var dialog = await DialogService.ShowAsync<RuleRandomDialog>(L["AddRule"], parameters, options);
+        var result = await dialog.Result;
+
+        if (result is { Canceled: false, Data: RuleRandomDialog.RuleRequest request })
+        {
+            var section = sections[sectionIndex];
+            var existing = section.Rules.FirstOrDefault(r =>
+                r.QuestionBankId == request.QuestionBankId
+                && r.QuestionType == request.QuestionType
+                && r.KnowledgePointId == request.KnowledgePointId);
+
+            if (existing != null)
+            {
+                existing.Count += request.Count;
+            }
+            else
+            {
+                section.Rules.Add(new PaperRuleEditModel
+                {
+                    QuestionBankId = request.QuestionBankId,
+                    QuestionType = request.QuestionType,
+                    Count = request.Count,
+                    Score = section.ScoreEach,
+                    KnowledgePointId = request.KnowledgePointId
+                });
+            }
+        }
+    }
+
+    private async Task RemoveRuleAsync(int sectionIndex, int ruleIndex)
+    {
+        bool? confirmed = await DialogService.ShowMessageBoxAsync(
+            L["Tips"],
+            L["AreYouSure"],
+            yesText: L["Delete"],
+            cancelText: L["Cancel"]);
+
+        if (confirmed == true)
+        {
+            sections[sectionIndex].Rules.RemoveAt(ruleIndex);
+        }
+    }
+
+    private void RemoveQuestion(int sectionIndex, int questionIndex)
+    {
+        sections[sectionIndex].Questions.RemoveAt(questionIndex);
+    }
+
+    private void MoveQuestion(int sectionIndex, int questionIndex, int offset)
+    {
+        var questions = sections[sectionIndex].Questions;
+        var targetIndex = questionIndex + offset;
+        if (targetIndex < 0 || targetIndex >= questions.Count)
+        {
+            return;
+        }
+
+        (questions[questionIndex], questions[targetIndex]) = (questions[targetIndex], questions[questionIndex]);
+    }
+
+    private List<Guid> GetAllQuestionIds()
+    {
+        return sections
+            .SelectMany(s => s.Questions.Select(q => q.QuestionId))
+            .ToList();
+    }
+
+    private static IReadOnlyList<QuestionOptionViewModel> ToOptionViewModels(QuestionDetailDto detail)
+    {
+        return detail.Options
+            .OrderBy(o => o.Sort)
+            .Select(o => new QuestionOptionViewModel(o.Id, o.Content, o.Right))
+            .ToList();
+    }
+
+    private string GetQuestionBankName(Guid questionBankId)
+    {
+        return questionBanks.FirstOrDefault(b => b.Id == questionBankId)?.Title ?? string.Empty;
+    }
+
+    private string GetKnowledgePointName(Guid knowledgePointId)
+    {
+        return knowledgePointOptions.FirstOrDefault(k => k.Id == knowledgePointId)?.Label.Trim() ?? string.Empty;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (saving || !Validate())
+        {
+            return;
+        }
+
+        saving = true;
+        try
+        {
+            var sectionDtos = sections.Select((section, index) => new PaperCreateOrUpdateDtoBase.PaperSectionDto
+            {
+                Id = section.Id,
+                Title = section.Title.Trim(),
+                ScoreEach = section.ScoreEach,
+                Order = index,
+                Remark = section.Remark,
+                PaperQuestions = IsFixed
+                    ? section.Questions
+                        .Select((question, questionIndex) => new PaperCreateOrUpdateDtoBase.PaperSectionDto.PaperQuestionDto
+                        {
+                            QuestionId = question.QuestionId,
+                            Score = section.ScoreEach,
+                            Order = questionIndex
+                        })
+                        .ToArray()
+                    : Array.Empty<PaperCreateOrUpdateDtoBase.PaperSectionDto.PaperQuestionDto>(),
+                PaperQuestionRules = IsFixed
+                    ? Array.Empty<PaperCreateOrUpdateDtoBase.PaperSectionDto.PaperQuestionRuleDto>()
+                    : section.Rules
+                        .Select((rule, ruleIndex) => new PaperCreateOrUpdateDtoBase.PaperSectionDto.PaperQuestionRuleDto
+                        {
+                            Id = rule.Id,
+                            QuestionBankId = rule.QuestionBankId,
+                            QuestionType = rule.QuestionType,
+                            Count = rule.Count,
+                            Score = section.ScoreEach,
+                            KnowledgePointId = rule.KnowledgePointId
+                        })
+                        .ToArray()
+            }).ToArray();
+
+            if (IsEditMode)
+            {
+                await PaperAppService.UpdateAsync(PaperId!.Value, new PaperUpdateDto
+                {
+                    Name = name.Trim(),
+                    Description = description,
+                    PaperType = activePaperType,
+                    Sections = sectionDtos
+                });
+            }
+            else
+            {
+                await PaperAppService.CreateAsync(new PaperCreateDto
+                {
+                    Name = name.Trim(),
+                    Description = description,
+                    PaperType = activePaperType,
+                    Sections = sectionDtos
+                });
+            }
+
+            Snackbar.Add(L["SaveSuccessfully"], Severity.Success);
+            Navigation.NavigateTo("/paper-management/papers");
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(L["OperationFailed"] + ": " + ex.GetBaseException().Message, Severity.Error);
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private bool Validate()
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            Snackbar.Add(string.Format(L["The {0} field is required."], L["Name"]), Severity.Error);
+            return false;
+        }
+
+        if (sections.Count == 0)
+        {
+            Snackbar.Add(string.Format(L["The {0} field is required."], L["Questions"]), Severity.Error);
+            return false;
+        }
+
+        if (sections.Any(s => string.IsNullOrWhiteSpace(s.Title)))
+        {
+            Snackbar.Add(string.Format(L["The {0} field is required."], L["Title"]), Severity.Error);
+            return false;
+        }
+
+        if (sections.Any(s => s.ScoreEach <= 0))
+        {
+            Snackbar.Add(string.Format(L["The {0} field must be greater than 0."], L["ScoreEach"]), Severity.Error);
+            return false;
+        }
+
+        if (IsFixed)
+        {
+            if (sections.Any(s => s.Questions.Count == 0))
+            {
+                Snackbar.Add(string.Format(L["The {0} field is required."], L["Questions"]), Severity.Error);
+                return false;
+            }
+        }
+        else
+        {
+            if (sections.Any(s => s.Rules.Count == 0))
+            {
+                Snackbar.Add(string.Format(L["The {0} field is required."], L["AddRule"]), Severity.Error);
+                return false;
+            }
+
+            if (sections.Any(s => s.Rules.Any(r => r.Count <= 0)))
+            {
+                Snackbar.Add(string.Format(L["The {0} field must be greater than 0."], L["Count"]), Severity.Error);
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private Task GoBackAsync()
+    {
+        Navigation.NavigateTo("/paper-management/papers");
+        return Task.CompletedTask;
+    }
+
+    private List<KnowledgePointOption> FlattenKnowledgePoints(IEnumerable<KnowledgePointNodeDto> nodes, int level)
+    {
+        var result = new List<KnowledgePointOption>();
+        foreach (var node in nodes)
+        {
+            var label = string.Concat(Enumerable.Repeat("　", level)) + node.Name;
+            result.Add(new KnowledgePointOption(node.Id, label));
+            if (node.Children is { Count: > 0 })
+            {
+                result.AddRange(FlattenKnowledgePoints(node.Children, level + 1));
+            }
+        }
+
+        return result;
+    }
+
+    private sealed record KnowledgePointOption(Guid Id, string Label);
+
+    private sealed class PaperSectionEditModel
+    {
+        public Guid? Id { get; init; }
+        public string Title { get; set; } = string.Empty;
+        public decimal ScoreEach { get; set; }
+        public string? Remark { get; set; }
+        public List<PaperQuestionEditModel> Questions { get; init; } = [];
+        public List<PaperRuleEditModel> Rules { get; init; } = [];
+    }
+
+    private sealed class PaperQuestionEditModel
+    {
+        public Guid QuestionId { get; init; }
+        public decimal Score { get; set; }
+        public QuestionDetailDto? Detail { get; set; }
+    }
+
+    private sealed class PaperRuleEditModel
+    {
+        public Guid? Id { get; init; }
+        public Guid QuestionBankId { get; init; }
+        public int QuestionType { get; init; }
+        public int Count { get; set; }
+        public decimal Score { get; set; }
+        public Guid? KnowledgePointId { get; init; }
+    }
+}

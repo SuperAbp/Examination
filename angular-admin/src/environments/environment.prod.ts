@@ -7,7 +7,7 @@ import { Environment } from 'src/Environment';
 
 import * as MOCKDATA from '../../_mock';
 
-const baseUrl = 'https://admin-examimg.superabp.com';
+const baseUrl = 'https://ng-admin-examimg.superabp.com';
 export const environment = {
   application: {
     baseUrl,

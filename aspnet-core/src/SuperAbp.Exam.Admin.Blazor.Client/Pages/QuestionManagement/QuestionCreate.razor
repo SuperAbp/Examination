@@ -1,0 +1,5 @@
+@inherits ExamComponentBase
+@attribute [Authorize(Policy = ExamPermissions.Questions.Create)]
+@page "/question-management/questions/edit"
+
+<QuestionEditForm />

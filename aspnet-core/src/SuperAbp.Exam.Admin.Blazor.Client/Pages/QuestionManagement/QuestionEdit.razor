@@ -1,0 +1,10 @@
+@inherits ExamComponentBase
+@attribute [Authorize(Policy = ExamPermissions.Questions.Update)]
+@page "/question-management/questions/edit/{Id:guid}"
+
+<QuestionEditForm Id="Id" />
+
+@code {
+    [Parameter]
+    public Guid Id { get; set; }
+}

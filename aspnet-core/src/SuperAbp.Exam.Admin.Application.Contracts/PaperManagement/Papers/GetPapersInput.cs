@@ -8,5 +8,7 @@ namespace SuperAbp.Exam.Admin.PaperManagement.Papers
     public class GetPapersInput : PagedAndSortedResultRequestDto
     {
         public string? Name { get; set; }
+
+        public int? PaperType { get; set; }
     }
 }

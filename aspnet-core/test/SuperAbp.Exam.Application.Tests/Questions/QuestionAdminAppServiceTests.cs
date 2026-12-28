@@ -1,4 +1,5 @@
 ﻿using Shouldly;
+using System.Linq;
 using SuperAbp.Exam.Admin.QuestionManagement.Questions;
 using SuperAbp.Exam.QuestionManagement.Questions;
 using System.Threading.Tasks;
@@ -130,5 +131,68 @@ public abstract class QuestionAdminAppServiceTests<TStartupModule> : ExamApplica
         await Should.ThrowAsync<EntityNotFoundException>(
             async () =>
                 await _questionAppService.GetEditorAsync(_testData.Question11Id));
+    }
+
+    [Fact]
+    public async Task Should_Create_FillInTheBlanks_With_NonFixedOrder_And_RequiredAnswerCount()
+    {
+        QuestionCreateDto input = new()
+        {
+            QuestionBankId = _testData.QuestionBank1Id,
+            QuestionType = QuestionType.FillInTheBlanks.Value,
+            Content = "Fill_In_Blank_NonFixed_Content",
+            Analysis = "Fill_Analysis",
+            FixedOrder = false,
+            RequiredAnswerCount = 2,
+            Options =
+            [
+                new QuestionCreateOrUpdateAnswerDto { Content = "Blank1", Right = true, Sort = 0 },
+                new QuestionCreateOrUpdateAnswerDto { Content = "Blank2", Right = true, Sort = 1 },
+                new QuestionCreateOrUpdateAnswerDto { Content = "Blank3", Right = true, Sort = 2 }
+            ]
+        };
+
+        QuestionListDto created = await _questionAppService.CreateAsync(input);
+        GetQuestionForEditorOutput editor = await _questionAppService.GetEditorAsync(created.Id);
+
+        editor.FixedOrder.ShouldBeFalse();
+        editor.RequiredAnswerCount.ShouldBe(2);
+        editor.Answers.Count.ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task Should_Import_SingleSelect_Questions()
+    {
+        await _questionAppService.ImportAsync(new QuestionImportDto
+        {
+            QuestionBankId = _testData.QuestionBank1Id,
+            QuestionType = QuestionType.SingleSelect.Value,
+            Content = "1. Imported_Single_Question_1\nA. Option A\nB. Option B\n答案：A\n解析：Imported analysis"
+        });
+
+        var list = await _questionAppService.GetListAsync(new GetQuestionsInput
+        {
+            Content = "Imported_Single_Question_1",
+            QuestionBankIds = [_testData.QuestionBank1Id]
+        });
+
+        list.Items.Count.ShouldBe(1);
+        var editor = await _questionAppService.GetEditorAsync(list.Items[0].Id);
+        editor.Analysis.ShouldBe("Imported analysis");
+        editor.Answers.Count.ShouldBe(2);
+        editor.Answers.Count(a => a.Right).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Should_Import_Throw_When_Choice_Question_Missing_Correct_Answer()
+    {
+        var exception = await Should.ThrowAsync<BusinessException>(() => _questionAppService.ImportAsync(new QuestionImportDto
+        {
+            QuestionBankId = _testData.QuestionBank1Id,
+            QuestionType = QuestionType.SingleSelect.Value,
+            Content = "1. Malformed_Question_No_Answer\nA. Option A\nB. Option B"
+        }));
+
+        exception.Code.ShouldBe(ExamDomainErrorCodes.Questions.CorrectCountError);
     }
 }

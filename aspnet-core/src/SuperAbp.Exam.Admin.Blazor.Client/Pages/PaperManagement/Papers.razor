@@ -1,0 +1,230 @@
+@inherits ExamComponentBase
+@attribute [Authorize(Policy = ExamPermissions.Papers.Default)]
+@page "/paper-management/papers"
+@using System.Threading
+@using SuperAbp.Exam.Admin.PaperManagement.Papers
+@using SuperAbp.Exam.Admin.Options
+@inject IPaperAdminAppService PaperAppService
+@inject IOptionAdminAppService OptionAppService
+@inject IAuthorizationService Authorization
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject NavigationManager Navigation
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h4" Class="mb-4">@L["Menu:Papers"]</MudText>
+
+<MudCard Elevation="0">
+    <MudCardContent Class="pb-3">
+        <MudStack Row AlignItems="AlignItems.End" Spacing="2" Wrap="Wrap.Wrap">
+            <MudTextField @bind-Value="filterName"
+                          Label="@L["Name"]"
+                          T="string"
+                          Immediate="true"
+                          OnKeyUp="FilterOnKeyUp"
+                          Style="min-width: 220px;" />
+            <MudSelect @bind-Value="filterPaperType"
+                       T="int?"
+                       Label="@L["PaperType"]"
+                       Clearable="true"
+                       CloseOnSelect="true"
+                       Style="min-width: 160px;">
+                @foreach (var paperType in paperTypes)
+                {
+                    <MudSelectItem Value="@((int?)paperType.Key)">@L[$"PaperType:{paperType.Key}"]</MudSelectItem>
+                }
+            </MudSelect>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="SearchAsync">
+                @L["Search"]
+            </MudButton>
+            <MudButton Variant="Variant.Outlined" OnClick="ResetAsync">
+                @L["Reset"]
+            </MudButton>
+        </MudStack>
+        <MudStack Row Spacing="1" Class="mt-3">
+            @if (CanCreate)
+            {
+                <MudButton Variant="Variant.Filled"
+                           Color="Color.Primary"
+                           StartIcon="@Icons.Material.Filled.Add"
+                           OnClick="GoToCreateAsync">
+                    @L["NewPaper"]
+                </MudButton>
+            }
+        </MudStack>
+    </MudCardContent>
+    <MudCardContent>
+        <MudDataGrid @ref="_grid"
+                     T="PaperListDto"
+                     ServerData="LoadServerDataAsync"
+                     Hover="true"
+                     Striped="true"
+                     LoadingProgressColor="Color.Primary"
+                     RowsPerPage="10">
+            <Columns>
+                <PropertyColumn Property="x => x.Name" Title="@L["Name"]" />
+                <TemplateColumn Title="@L["PaperType"]" Sortable="false">
+                    <CellTemplate Context="context">
+                        @L[$"PaperType:{context.Item.PaperType}"]
+                    </CellTemplate>
+                </TemplateColumn>
+                <PropertyColumn Property="x => x.Score" Title="@L["Score"]" />
+                <TemplateColumn Title="@L["ManualReview"]" Sortable="false">
+                    <CellTemplate Context="context">
+                        @(context.Item.ManualReview ? L["Yes"] : L["No"])
+                    </CellTemplate>
+                </TemplateColumn>
+                <TemplateColumn Title="@L["Actions"]" Sortable="false">
+                    <CellTemplate Context="context">
+                        @if (CanUpdate)
+                        {
+                            <MudTooltip Text="@L["Edit"]">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                                               Size="Size.Small"
+                                               Color="Color.Info"
+                                               aria-label="@L["Edit"]"
+                                               OnClick="() => GoToEditAsync(context.Item)" />
+                            </MudTooltip>
+                        }
+                        @if (CanDelete)
+                        {
+                            <MudTooltip Text="@L["Delete"]">
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                               Size="Size.Small"
+                                               Color="Color.Error"
+                                               aria-label="@L["Delete"]"
+                                               OnClick="() => DeleteAsync(context.Item)" />
+                            </MudTooltip>
+                        }
+                        @if (CanCreateExam)
+                        {
+                            <MudTooltip Text="@L["NewExam"]">
+                                <MudIconButton Icon="@Icons.Material.Filled.PostAdd"
+                                               Size="Size.Small"
+                                               Color="Color.Success"
+                                               aria-label="@L["NewExam"]"
+                                               OnClick="() => GoToCreateExamAsync(context.Item)" />
+                            </MudTooltip>
+                        }
+                    </CellTemplate>
+                </TemplateColumn>
+            </Columns>
+            <PagerContent>
+                <MudDataGridPager T="PaperListDto"
+                                  PageSizeOptions="new[] { 10, 20, 30, 40, 50 }" />
+            </PagerContent>
+        </MudDataGrid>
+    </MudCardContent>
+</MudCard>
+
+@code {
+    private MudDataGrid<PaperListDto> _grid = default!;
+    private string? filterName;
+    private int? filterPaperType;
+    private bool CanCreate { get; set; }
+    private bool CanUpdate { get; set; }
+    private bool CanDelete { get; set; }
+    private bool CanCreateExam { get; set; }
+    private Dictionary<int, string> paperTypes = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        CanCreate = (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.Papers.Create)).Succeeded;
+        CanUpdate = (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.Papers.Update)).Succeeded;
+        CanDelete = (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.Papers.Delete)).Succeeded;
+        CanCreateExam = (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.Exams.Create)).Succeeded;
+
+        paperTypes = await OptionAppService.GetPaperTypes();
+    }
+
+    private async Task<GridData<PaperListDto>> LoadServerDataAsync(GridState<PaperListDto> state, CancellationToken cancellationToken)
+    {
+        var input = new GetPapersInput
+        {
+            Name = filterName,
+            PaperType = filterPaperType,
+            SkipCount = state.Page * state.PageSize,
+            MaxResultCount = state.PageSize,
+            Sorting = "Id Desc"
+        };
+
+        if (state.SortDefinitions.Count > 0)
+        {
+            var sort = state.SortDefinitions.First();
+            input.Sorting = sort.SortBy + " " + (sort.Descending ? "Desc" : "Asc");
+        }
+
+        var result = await PaperAppService.GetListAsync(input);
+        return new GridData<PaperListDto>
+        {
+            Items = result.Items,
+            TotalItems = (int)result.TotalCount
+        };
+    }
+
+    private async Task SearchAsync()
+    {
+        if (_grid != null)
+        {
+            await _grid.ReloadServerData();
+        }
+    }
+
+    private async Task FilterOnKeyUp(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await SearchAsync();
+        }
+    }
+
+    private async Task ResetAsync()
+    {
+        filterName = null;
+        filterPaperType = null;
+        await SearchAsync();
+    }
+
+    private async Task GoToCreateAsync()
+    {
+        var parameters = new DialogParameters<PaperTypeDialog>();
+        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true };
+
+        var dialog = await DialogService.ShowAsync<PaperTypeDialog>(L["NewPaper"], parameters, options);
+        var result = await dialog.Result;
+
+        if (result is { Canceled: false, Data: int paperType })
+        {
+            Navigation.NavigateTo($"/paper-management/papers/create/{paperType}");
+        }
+    }
+
+    private Task GoToEditAsync(PaperListDto paper)
+    {
+        Navigation.NavigateTo($"/paper-management/papers/edit/{paper.Id}/{paper.PaperType}");
+        return Task.CompletedTask;
+    }
+
+    private Task GoToCreateExamAsync(PaperListDto paper)
+    {
+        Navigation.NavigateTo($"/exam-management/exams/create?paperId={paper.Id}");
+        return Task.CompletedTask;
+    }
+
+    private async Task DeleteAsync(PaperListDto paper)
+    {
+        bool? confirmed = await DialogService.ShowMessageBoxAsync(
+            L["Tips"],
+            string.Format(L["AreYouSureToDeleteNamed"], paper.Name),
+            yesText: L["Delete"],
+            cancelText: L["Cancel"]);
+
+        if (confirmed == true)
+        {
+            await PaperAppService.DeleteAsync(paper.Id);
+            Snackbar.Add(L["DeletedSuccessfully"], Severity.Success);
+            await SearchAsync();
+        }
+    }
+}

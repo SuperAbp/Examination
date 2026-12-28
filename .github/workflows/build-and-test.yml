@@ -12,12 +12,37 @@ jobs:
     timeout-minutes: 40
     steps:
     - uses: actions/checkout@v2
+
+    - name: Validate Production JSON Configs
+      run: |
+        python3 -c '
+        import glob, json, sys
+        files = sorted(glob.glob("aspnet-core/src/**/appsettings.Production.json", recursive=True))
+        if not files:
+            sys.exit("No appsettings.Production.json files found")
+        for f in files:
+            with open(f, encoding="utf-8") as fp:
+                json.load(fp)
+            print(f"OK: {f}")
+        '
+
     - uses: actions/setup-dotnet@master
       with:
         dotnet-version: '10.0.x'
 
+    - name: Install ABP CLI & Restore Blazor Libs
+      run: |
+        dotnet tool install -g Volo.Abp.Studio.Cli
+        cd aspnet-core/src/SuperAbp.Exam.Admin.Blazor
+        abp install-libs
+
     - name: Build Backgroud
       run: dotnet build
+      working-directory: ./aspnet-core
+      shell: pwsh
+
+    - name: Install Playwright Chromium
+      run: pwsh test/SuperAbp.Exam.Admin.Blazor.E2E.Tests/bin/Debug/net10.0/playwright.ps1 install chromium --with-deps
       working-directory: ./aspnet-core
       shell: pwsh
 
