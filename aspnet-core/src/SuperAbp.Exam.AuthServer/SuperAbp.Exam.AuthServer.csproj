@@ -22,6 +22,10 @@
     <None Remove="Logs\**" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(Configuration)' == 'Release'">
+    <Content Update="wwwroot\dev-login-helper.js" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
   <ItemGroup>
     <None Update="Pages\**\*.js">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
