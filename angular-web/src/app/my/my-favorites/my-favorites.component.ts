@@ -5,7 +5,7 @@ import {
   NgxDatatableListDirective,
   ToasterService,
 } from '@abp/ng.theme.shared';
-import { Component, inject, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
 import { OptionService } from '@proxy/controllers';
 import { Router } from '@angular/router';
 import { FavoriteListDto, GetFavoritesInput } from '@proxy/favorites';
@@ -41,6 +41,7 @@ export class MyFavoritesComponent implements OnInit {
   private readonly toaster = inject(ToasterService);
   private readonly optionService = inject(OptionService);
   private readonly router = inject(Router);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   readonly isOffline$ = this.connectivity.isOffline$;
   syncingCache = false;
@@ -63,6 +64,7 @@ export class MyFavoritesComponent implements OnInit {
       })
       .subscribe(response => {
         this.favorites = response;
+        this.cdr.markForCheck();
       });
   }
 
@@ -81,9 +83,11 @@ export class MyFavoritesComponent implements OnInit {
           value: Number(value),
           label: this.localizationService.instant('::QuestionType:' + value),
         }));
+        this.cdr.markForCheck();
       },
       error: () => {
         this.questionTypes = fallbackTypes;
+        this.cdr.markForCheck();
       },
     });
   }
@@ -93,6 +97,7 @@ export class MyFavoritesComponent implements OnInit {
       return;
     }
     this.syncingCache = true;
+    this.cdr.markForCheck();
     try {
       const res = await this.practiceData.syncUserPracticePackage();
       this.toaster.success(
@@ -103,6 +108,7 @@ export class MyFavoritesComponent implements OnInit {
       this.toaster.error('同步离线缓存失败，请检查网络连接');
     } finally {
       this.syncingCache = false;
+      this.cdr.markForCheck();
     }
   }
 

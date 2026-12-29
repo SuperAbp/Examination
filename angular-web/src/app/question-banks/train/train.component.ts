@@ -1,4 +1,4 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { QuestionBankDetailDto } from '@proxy/question-management/question-banks';
 import { GetQuestionsInput } from '@proxy/question-management/questions';
@@ -25,6 +25,7 @@ export class QuestionBanksTrainComponent implements OnInit {
   private readonly practiceData = inject(PracticeDataService);
   private readonly router = inject(Router);
   private readonly activatedRoute = inject(ActivatedRoute);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   constructor() {
     this.activatedRoute.params.subscribe(params => {
@@ -58,6 +59,7 @@ export class QuestionBanksTrainComponent implements OnInit {
     };
     this.questionIds = questionIds;
     this.trainingRecords = trainingResult.items ?? [];
+    this.cdr.markForCheck();
   }
 
   goBack(): void {

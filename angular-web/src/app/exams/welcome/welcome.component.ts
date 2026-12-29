@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, OnDestroy } from '@angular/core';
+import { ChangeDetectorRef, Component, inject, OnInit, OnDestroy } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ExaminationService, UserExamService } from '@proxy/controllers';
 import { ExamDetailDto } from '@proxy/exam-management/exams';
@@ -26,6 +26,7 @@ export class ExamsWelcomeComponent implements OnInit, OnDestroy {
   private readonly activatedRoute = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly notificationHub = inject(NotificationHubService);
+  private readonly cdr = inject(ChangeDetectorRef);
   private progressSubscription?: Subscription;
   private currentUserExamId?: string;
 
@@ -39,6 +40,7 @@ export class ExamsWelcomeComponent implements OnInit, OnDestroy {
     this.examinationService.get(this.id!).subscribe(res => {
       this.exam = res;
       this.loading = false;
+      this.cdr.markForCheck();
     });
   }
 
@@ -53,9 +55,11 @@ export class ExamsWelcomeComponent implements OnInit, OnDestroy {
       next: userExam => {
         this.currentUserExamId = userExam.id;
         this.setupSignalRConnection();
+        this.cdr.markForCheck();
       },
       error: () => {
         this.btnLoading = false;
+        this.cdr.markForCheck();
       },
     });
   }
@@ -64,6 +68,7 @@ export class ExamsWelcomeComponent implements OnInit, OnDestroy {
     this.notificationHub.startConnection();
     this.progressSubscription = this.notificationHub.progress$.subscribe(progressValue => {
       this.progress = progressValue;
+      this.cdr.markForCheck();
       if (this.progress >= 100) {
         this.router.navigate(['/exams/start', this.currentUserExamId]);
       }

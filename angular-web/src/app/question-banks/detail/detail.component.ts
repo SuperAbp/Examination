@@ -1,7 +1,7 @@
 import { CoreModule } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { AsyncPipe } from '@angular/common';
-import { Component, inject, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
 import { Router, ActivatedRoute } from '@angular/router';
 import { QuestionBankDetailDto } from '@proxy/question-management/question-banks';
 import { PracticeDataService, QuestionBankCacheStatus } from '../../offline/practice-data.service';
@@ -26,6 +26,7 @@ export class QuestionBanksDetailComponent implements OnInit {
   private readonly toaster = inject(ToasterService);
   private readonly router = inject(Router);
   private readonly activatedRoute = inject(ActivatedRoute);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   readonly isOffline$ = this.connectivity.isOffline$;
 
@@ -43,6 +44,8 @@ export class QuestionBanksDetailComponent implements OnInit {
       await this.refreshCacheStatus();
     } catch (err) {
       this.loadError = err instanceof Error ? err.message : '加载题库失败';
+    } finally {
+      this.cdr.markForCheck();
     }
   }
 
@@ -51,6 +54,7 @@ export class QuestionBanksDetailComponent implements OnInit {
       this.id,
       this.questionBank?.contentVersion,
     );
+    this.cdr.markForCheck();
   }
 
   async downloadOrUpdateCache(): Promise<void> {
@@ -58,6 +62,7 @@ export class QuestionBanksDetailComponent implements OnInit {
       return;
     }
     this.downloading = true;
+    this.cdr.markForCheck();
     try {
       const res = await this.practiceData.downloadQuestionBank(this.id);
       await this.refreshCacheStatus();
@@ -70,6 +75,7 @@ export class QuestionBanksDetailComponent implements OnInit {
       this.toaster.error('下载题库缓存失败');
     } finally {
       this.downloading = false;
+      this.cdr.markForCheck();
     }
   }
 
@@ -77,6 +83,7 @@ export class QuestionBanksDetailComponent implements OnInit {
     await this.practiceData.clearQuestionBankCache(this.id);
     await this.refreshCacheStatus();
     this.toaster.info('已清除该题库的离线缓存');
+    this.cdr.markForCheck();
   }
 
   goBack(): void {

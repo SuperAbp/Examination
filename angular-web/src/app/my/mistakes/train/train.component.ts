@@ -1,5 +1,5 @@
 import { LocalizationService } from '@abp/ng.core';
-import { Component, inject, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { GetTrainsInput, TrainingListDto } from '@proxy/training-management';
 import { TrainComponent, TrainConfig } from '@shared/components/train';
@@ -25,6 +25,7 @@ export class MistakesTrainComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly activatedRoute = inject(ActivatedRoute);
   private localizationService = inject(LocalizationService);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   constructor() {
     this.activatedRoute.queryParams.subscribe(queryParams => {
@@ -70,6 +71,7 @@ export class MistakesTrainComponent implements OnInit {
         .filter((id): id is string => Boolean(id));
       this.trainingRecords = trainingResult.items ?? [];
     }
+    this.cdr.markForCheck();
   }
 
   goBack(): void {

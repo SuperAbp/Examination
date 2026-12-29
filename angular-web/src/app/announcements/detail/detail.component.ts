@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NgbAlertModule } from '@ng-bootstrap/ng-bootstrap';
@@ -16,6 +16,7 @@ export class AnnouncementDetailComponent implements OnInit {
   private announcementService = inject(AnnouncementService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
+  private cdr = inject(ChangeDetectorRef);
 
   announcement: AnnouncementDetailDto | null = null;
   loading = false;
@@ -37,6 +38,7 @@ export class AnnouncementDetailComponent implements OnInit {
     this.announcementService.get(id).subscribe((result: AnnouncementDetailDto) => {
       this.announcement = result;
       this.loading = false;
+      this.cdr.markForCheck();
     });
   }
 
