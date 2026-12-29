@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CoreModule, ListService, PagedResultDto, ConfigStateService } from '@abp/ng.core';
 import { ExaminationService, UserExamService } from '@proxy/controllers';
 import { ExamListDto, GetExamsInput } from '@proxy/exam-management/exams';
@@ -29,6 +29,7 @@ export class ExamsComponent implements OnInit {
   private router = inject(Router);
   private fb = inject(FormBuilder);
   private configState = inject(ConfigStateService);
+  private cdr = inject(ChangeDetectorRef);
 
   exams: PagedResultDto<ExamListDto> = {
     items: [],
@@ -62,6 +63,7 @@ export class ExamsComponent implements OnInit {
 
     this.list.hookToQuery(examStreamCreator).subscribe(response => {
       this.exams = response;
+      this.cdr.markForCheck();
     });
   }
 
@@ -71,6 +73,7 @@ export class ExamsComponent implements OnInit {
       .pipe(catchError(() => of(null)))
       .subscribe(exam => {
         this.unfinishedExam = exam;
+        this.cdr.markForCheck();
       });
   }
 

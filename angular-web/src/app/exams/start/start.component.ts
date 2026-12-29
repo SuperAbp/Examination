@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, ViewChild, TemplateRef } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject, ViewChild, TemplateRef } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NgbOffcanvas } from '@ng-bootstrap/ng-bootstrap';
 import { UserExamService } from '@proxy/controllers';
@@ -80,6 +80,7 @@ export class ExamsStartComponent implements OnInit {
   private readonly confirmation = inject(ConfirmationService);
   private readonly toaster = inject(ToasterService);
   private readonly offcanvasService = inject(NgbOffcanvas);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   ngOnInit() {
     this.activatedRoute.params.subscribe(params => {
@@ -95,6 +96,7 @@ export class ExamsStartComponent implements OnInit {
     this.userExamService.get(this.userExamId).subscribe({
       next: userExam => {
         this.initializeUserExam(userExam);
+        this.cdr.markForCheck();
       },
       error: () => {
         // 获取失败，返回考试列表
@@ -296,6 +298,7 @@ export class ExamsStartComponent implements OnInit {
       error: err => {
         this.isSubmitting = false;
         this.toaster.error('提交失败，请重试。');
+        this.cdr.markForCheck();
       },
     });
   }

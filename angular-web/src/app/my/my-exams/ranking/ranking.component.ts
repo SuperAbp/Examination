@@ -1,5 +1,5 @@
 import { CoreModule, ConfigStateService } from '@abp/ng.core';
-import { Component, inject, TemplateRef, ViewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, inject, TemplateRef, ViewChild } from '@angular/core';
 
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { NgxDatatableModule } from '@swimlane/ngx-datatable';
@@ -16,6 +16,7 @@ export class ExamRankingComponent {
   private readonly examinationService = inject(ExaminationService);
   private readonly configState = inject(ConfigStateService);
   private readonly modalService = inject(NgbModal);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   @ViewChild('rankingModal', { static: true }) rankingModal: TemplateRef<any>;
 
@@ -41,9 +42,11 @@ export class ExamRankingComponent {
       next: response => {
         this.rankingList = response.items;
         this.isLoadingRanking = false;
+        this.cdr.markForCheck();
       },
       error: () => {
         this.isLoadingRanking = false;
+        this.cdr.markForCheck();
       },
     });
   }

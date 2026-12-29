@@ -1,4 +1,4 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { NgbPaginationModule } from '@ng-bootstrap/ng-bootstrap';
@@ -16,6 +16,7 @@ import { NotificationHelper } from '@shared/utils/notification-helper';
 })
 export class NotificationsComponent implements OnInit {
   private notificationService = inject(NotificationService);
+  private cdr = inject(ChangeDetectorRef);
 
   notifications: NotificationListDto[] = [];
   loading = false;
@@ -40,6 +41,7 @@ export class NotificationsComponent implements OnInit {
       this.notifications = result.items || [];
       this.totalCount = result.totalCount || 0;
       this.loading = false;
+      this.cdr.markForCheck();
     });
   }
 
@@ -65,12 +67,15 @@ export class NotificationsComponent implements OnInit {
     this.notificationService.markAsRead(notification.id).subscribe(() => {
       this.notifications = this.notifications.filter(n => n.id !== notification.id);
       this.totalCount--;
+      this.cdr.markForCheck();
     });
   }
   markAllAsRead() {
-    this.notificationService
-      .markAllAsRead()
-      .subscribe(() => ((this.notifications = []), (this.totalCount = 0)));
+    this.notificationService.markAllAsRead().subscribe(() => {
+      this.notifications = [];
+      this.totalCount = 0;
+      this.cdr.markForCheck();
+    });
   }
 
   getNotificationTitle(type: number): string {

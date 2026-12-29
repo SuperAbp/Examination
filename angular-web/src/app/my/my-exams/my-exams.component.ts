@@ -1,6 +1,6 @@
 import { CoreModule, ListService, LocalizationService, PagedResultDto } from '@abp/ng.core';
 import { NgxDatatableDefaultDirective, NgxDatatableListDirective } from '@abp/ng.theme.shared';
-import { Component, inject, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, inject, OnInit, ViewChild } from '@angular/core';
 import { NgxDatatableModule } from '@swimlane/ngx-datatable';
 import { Router } from '@angular/router';
 import { DatePipe } from '@angular/common';
@@ -34,6 +34,7 @@ export class MyExamsComponent implements OnInit {
   private readonly userExamService = inject(UserExamService);
   private readonly examinationService = inject(ExaminationService);
   private readonly router = inject(Router);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   filters: Partial<GetUserExamsInput> = {
     examId: undefined,
@@ -53,6 +54,7 @@ export class MyExamsComponent implements OnInit {
       })
       .subscribe(response => {
         this.exams = response;
+        this.cdr.markForCheck();
       });
   }
 
@@ -63,6 +65,7 @@ export class MyExamsComponent implements OnInit {
       })
       .subscribe(response => {
         this.examList = response.items;
+        this.cdr.markForCheck();
       });
   }
 

@@ -1,6 +1,6 @@
 import { CoreModule, ListService, PagedResultDto } from '@abp/ng.core';
 import { AsyncPipe } from '@angular/common';
-import { Component, inject, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
 import { Router } from '@angular/router';
 import { NgxDatatableModule } from '@swimlane/ngx-datatable';
 import {
@@ -38,6 +38,7 @@ export class QuestionBanksComponent implements OnInit {
   private readonly connectivity = inject(ServerConnectivityService);
   private readonly toaster = inject(ToasterService);
   private readonly router = inject(Router);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   readonly isOffline$ = this.connectivity.isOffline$;
   cacheMap = new Map<string, OfflineQuestionBankRecord>();
@@ -58,12 +59,14 @@ export class QuestionBanksComponent implements OnInit {
       })
       .subscribe(response => {
         this.questionBanks = response;
+        this.cdr.markForCheck();
         void this.refreshCacheMap();
       });
   }
 
   async refreshCacheMap(): Promise<void> {
     this.cacheMap = await this.practiceData.getQuestionBankCacheMap();
+    this.cdr.markForCheck();
   }
 
   isCached(bankId: string): boolean {
@@ -95,6 +98,7 @@ export class QuestionBanksComponent implements OnInit {
       this.toaster.error('下载题库缓存失败，请检查网络连接');
     } finally {
       this.downloadingIds.delete(row.id);
+      this.cdr.markForCheck();
     }
   }
 
@@ -104,9 +108,11 @@ export class QuestionBanksComponent implements OnInit {
     }
     this.downloadingAll = true;
     this.downloadAllProgress = '准备中...';
+    this.cdr.markForCheck();
     try {
       const res = await this.practiceData.downloadAllQuestionBanks((done, total) => {
         this.downloadAllProgress = `${done}/${total}`;
+        this.cdr.markForCheck();
       });
       await this.refreshCacheMap();
       this.toaster.success(`已完成全部题库缓存（共 ${res.total} 个，更新 ${res.updated} 个）`);
@@ -115,6 +121,7 @@ export class QuestionBanksComponent implements OnInit {
     } finally {
       this.downloadingAll = false;
       this.downloadAllProgress = '';
+      this.cdr.markForCheck();
     }
   }
 

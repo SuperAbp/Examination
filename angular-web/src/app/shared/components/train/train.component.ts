@@ -1,5 +1,6 @@
 import { CoreModule } from '@abp/ng.core';
 import {
+  ChangeDetectorRef,
   Component,
   EventEmitter,
   inject,
@@ -61,6 +62,7 @@ export class TrainComponent implements OnChanges {
   private readonly practiceData = inject(PracticeDataService);
   private readonly toaster = inject(ToasterService);
   private readonly offcanvasService = inject(NgbOffcanvas);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   openQuestionNumberOffcanvas(content: TemplateRef<any>) {
     this.offcanvasService.open(content, {
@@ -161,6 +163,7 @@ export class TrainComponent implements OnChanges {
     if (this.config.mode === 1) {
       this.showAnalysis = true;
     }
+    this.cdr.markForCheck();
   }
 
   onAnswerChanged(answerId: string): void {
@@ -271,14 +274,17 @@ export class TrainComponent implements OnChanges {
   async favorite(): Promise<void> {
     const nextState = !this.isFavorited;
     this.isFavorited = nextState;
+    this.cdr.markForCheck();
     await this.practiceData.toggleFavorite(this.selectedQuestionId, nextState, {
       content: this.selectedQuestion?.content,
       questionType: this.selectedQuestion?.questionType,
     });
+    this.cdr.markForCheck();
   }
 
   private async checkFavoriteState(questionId: string): Promise<void> {
     this.isFavorited = await this.practiceData.isFavorite(questionId);
+    this.cdr.markForCheck();
   }
 
   getCorrectQuestionIds(): Set<string> {

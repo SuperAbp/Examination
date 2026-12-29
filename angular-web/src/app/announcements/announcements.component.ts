@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 
 import { RouterLink } from '@angular/router';
 import { NgbAlertModule } from '@ng-bootstrap/ng-bootstrap';
@@ -15,6 +15,7 @@ import { AnnouncementListDto } from '@proxy/announcements';
 })
 export class AnnouncementsComponent implements OnInit {
   private announcementService = inject(AnnouncementService);
+  private cdr = inject(ChangeDetectorRef);
 
   announcements: AnnouncementListDto[] = [];
   loading = false;
@@ -29,6 +30,7 @@ export class AnnouncementsComponent implements OnInit {
     this.announcementService.getList().subscribe((result: ListResultDto<AnnouncementListDto>) => {
       this.announcements = result.items || [];
       this.loading = false;
+      this.cdr.markForCheck();
     });
   }
 }

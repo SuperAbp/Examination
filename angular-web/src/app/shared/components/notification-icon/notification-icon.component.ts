@@ -1,5 +1,5 @@
 import { AuthService } from '@abp/ng.core';
-import { Component, inject, OnInit, OnDestroy } from '@angular/core';
+import { ChangeDetectorRef, Component, inject, OnInit, OnDestroy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NotificationService } from '@proxy/notifications';
 import { Subscription } from 'rxjs';
@@ -29,6 +29,7 @@ export class NotificationIconComponent implements OnInit, OnDestroy {
   private notificationService = inject(NotificationService);
   private connectivity = inject(ServerConnectivityService);
   private authService = inject(AuthService);
+  private cdr = inject(ChangeDetectorRef);
   private connectivitySub?: Subscription;
 
   unreadCount = 0;
@@ -54,6 +55,7 @@ export class NotificationIconComponent implements OnInit, OnDestroy {
     this.notificationService.getUnreadCount().subscribe({
       next: count => {
         this.unreadCount = count;
+        this.cdr.markForCheck();
       },
       error: () => {
         // Ignore when offline

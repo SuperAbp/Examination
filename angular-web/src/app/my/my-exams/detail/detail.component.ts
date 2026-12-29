@@ -1,5 +1,5 @@
 import { CoreModule, PagedResultDto } from '@abp/ng.core';
-import { Component, inject, OnInit, TemplateRef } from '@angular/core';
+import { ChangeDetectorRef, Component, inject, OnInit, TemplateRef } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NgbOffcanvas } from '@ng-bootstrap/ng-bootstrap';
 import { UserExamService } from '@proxy/controllers';
@@ -28,6 +28,7 @@ export class ExamDetailComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly offcanvasService = inject(NgbOffcanvas);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   userExamId: string;
   examDetail: UserExamDetailDto;
@@ -52,9 +53,11 @@ export class ExamDetailComponent implements OnInit {
         }
         this.buildQuestionNumbers();
         this.loading = false;
+        this.cdr.markForCheck();
       },
       error: () => {
         this.loading = false;
+        this.cdr.markForCheck();
         this.router.navigate(['/my/exams']);
       },
     });
