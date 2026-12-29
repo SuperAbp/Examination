@@ -108,13 +108,16 @@ public class ExamAuthServerModule : AbpModule
                 }
             );
 
-            options.ScriptBundles.Configure(
-                BasicThemeBundles.Scripts.Global,
-                bundle =>
-                {
-                    bundle.AddFiles("/dev-login-helper.js");
-                }
-            );
+            if (hostingEnvironment.IsDevelopment())
+            {
+                options.ScriptBundles.Configure(
+                    BasicThemeBundles.Scripts.Global,
+                    bundle =>
+                    {
+                        bundle.AddFiles("/dev-login-helper.js");
+                    }
+                );
+            }
         });
 
         Configure<AbpAuditingOptions>(options =>

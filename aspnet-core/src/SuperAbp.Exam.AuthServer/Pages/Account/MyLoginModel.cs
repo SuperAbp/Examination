@@ -1,7 +1,8 @@
-﻿using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using System.Threading.Tasks;
 using Volo.Abp.Account.Web;
@@ -17,6 +18,7 @@ namespace SuperAbp.Exam.Pages.Account
     public class MyLoginModel : LoginModel
     {
         private readonly IAbpTenantAppService _tenantAppService;
+        private readonly IWebHostEnvironment _webHostEnvironment;
 
         public MyLoginModel(IAuthenticationSchemeProvider schemeProvider,
             IOptions<AbpAccountOptions> accountOptions,
@@ -27,12 +29,16 @@ namespace SuperAbp.Exam.Pages.Account
             : base(schemeProvider, accountOptions, identityOptions, identityDynamicClaimsPrincipalContributorCache, webHostEnvironment)
         {
             _tenantAppService = tenantAppService;
+            _webHostEnvironment = webHostEnvironment;
         }
 
         public override async Task<IActionResult> OnGetAsync()
         {
-            FindTenantResultDto tenant = await _tenantAppService.FindTenantByNameAsync("Demo");
-            ViewData["TenantId"] = tenant.TenantId;
+            if (_webHostEnvironment.IsDevelopment())
+            {
+                FindTenantResultDto tenant = await _tenantAppService.FindTenantByNameAsync("Demo");
+                ViewData["TenantId"] = tenant.TenantId;
+            }
             return await base.OnGetAsync();
         }
     }
