@@ -17,12 +17,22 @@ export interface QuestionBankListDto extends FullAuditedEntityDto<string> {
   contentVersion: number;
 }
 
+export interface QuestionBankKnowledgePointNodeDto {
+  id: string;
+  parentId?: string;
+  name: string;
+  questionCount: number;
+  trainedCount: number;
+  children: QuestionBankKnowledgePointNodeDto[];
+}
+
 export interface QuestionBankOfflinePackageDto {
   questionBankId: string;
   contentVersion: number;
   notModified: boolean;
   questionBank?: QuestionBankDetailDto;
   questionTypes: number[];
+  knowledgePoints: QuestionBankKnowledgePointNodeDto[];
   questions: QuestionDetailDto[];
   trainings: TrainingListDto[];
   favoriteQuestionIds: string[];

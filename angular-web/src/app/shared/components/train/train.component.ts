@@ -94,8 +94,6 @@ export class TrainComponent implements OnChanges {
     this.incorrectQuestionIds.clear();
     this.trainingRecordIds.clear();
 
-    let lastTrainedQuestionId: string | null = null;
-
     this.trainingRecords.forEach(training => {
       this.trainingRecordIds.set(training.questionId, training.id);
 
@@ -104,18 +102,16 @@ export class TrainComponent implements OnChanges {
       } else {
         this.incorrectQuestionIds.add(training.questionId);
       }
-
-      lastTrainedQuestionId = training.questionId;
     });
 
-    // 如果有题目且还没选中，自动选择第一题或最后答题
+    // 如果有题目且还没选中，自动选择当前题目集内的最后答题或第一题
     if (this.questionIds.length > 0 && !this.selectedQuestionId) {
-      this.selectInitialQuestion(lastTrainedQuestionId);
+      this.selectInitialQuestion(this.getLastTrainedQuestionId());
     }
   }
 
   private initializeQuestions(): void {
-    // 如果有题目且还没选中，自动选择第一题
+    // 如果有题目且还没选中，自动选择当前题目集内的最后答题或第一题
     if (this.questionIds.length > 0 && !this.selectedQuestionId) {
       const lastTrainedQuestionId = this.getLastTrainedQuestionId();
       this.selectInitialQuestion(lastTrainedQuestionId);
@@ -123,8 +119,27 @@ export class TrainComponent implements OnChanges {
   }
 
   private getLastTrainedQuestionId(): string | null {
-    if (this.trainingRecords.length === 0) return null;
-    return this.trainingRecords[this.trainingRecords.length - 1]?.questionId || null;
+    if (this.trainingRecords.length === 0 || this.questionIds.length === 0) {
+      return null;
+    }
+
+    const activeQuestionIdSet = new Set(this.questionIds);
+    let bestQuestionId: string | null = null;
+    let bestUpdatedAt = '';
+
+    for (const training of this.trainingRecords) {
+      if (!training.questionId || !activeQuestionIdSet.has(training.questionId)) {
+        continue;
+      }
+
+      const currentUpdatedAt = training.updatedAt ?? '';
+      if (bestQuestionId === null || currentUpdatedAt >= bestUpdatedAt) {
+        bestQuestionId = training.questionId;
+        bestUpdatedAt = currentUpdatedAt;
+      }
+    }
+
+    return bestQuestionId;
   }
 
   private selectInitialQuestion(lastTrainedQuestionId: string | null): void {
@@ -288,10 +303,18 @@ export class TrainComponent implements OnChanges {
   }
 
   getCorrectQuestionIds(): Set<string> {
-    return this.config.mode === 1 ? new Set() : this.correctQuestionIds;
+    if (this.config.mode === 1) {
+      return new Set();
+    }
+    const activeIds = new Set(this.questionIds);
+    return new Set(Array.from(this.correctQuestionIds).filter(id => activeIds.has(id)));
   }
 
   getIncorrectQuestionIds(): Set<string> {
-    return this.config.mode === 1 ? new Set() : this.incorrectQuestionIds;
+    if (this.config.mode === 1) {
+      return new Set();
+    }
+    const activeIds = new Set(this.questionIds);
+    return new Set(Array.from(this.incorrectQuestionIds).filter(id => activeIds.has(id)));
   }
 }

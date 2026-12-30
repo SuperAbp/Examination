@@ -13,12 +13,19 @@ import { GetMistakesInput, MistakeListDto } from '@proxy/mistakes/models';
 import {
   GetQuestionBanksInput,
   QuestionBankDetailDto,
+  QuestionBankKnowledgePointNodeDto,
   QuestionBankListDto,
 } from '@proxy/question-management/question-banks/models';
 import { GetQuestionsInput, QuestionDetailDto } from '@proxy/question-management/questions/models';
 import { GetTrainsInput, TrainingListDto } from '@proxy/training-management/models';
 import { firstValueFrom } from 'rxjs';
 import {
+  buildKnowledgePointTree,
+  collectKnowledgePointSubtreeIds,
+  flattenKnowledgePointTree,
+} from './knowledge-point-tree.util';
+import {
+  OFFLINE_PACKAGE_SCHEMA_VERSION,
   offlineDb,
   OfflineQuestionBankRecord,
   OfflineTrainingRecord,
@@ -62,7 +69,8 @@ export class PracticeDataService {
       return { downloaded: false, hasUpdate: false };
     }
     const hasUpdate =
-      remoteVersion !== undefined && remoteVersion > (local.contentVersion ?? 0);
+      (local.packageSchemaVersion ?? 1) < OFFLINE_PACKAGE_SCHEMA_VERSION ||
+      (remoteVersion !== undefined && remoteVersion > (local.contentVersion ?? 0));
     return {
       downloaded: true,
       cachedVersion: local.contentVersion,
@@ -112,9 +120,11 @@ export class PracticeDataService {
           firstValueFrom(this.questionBankService.getQuestionTypes(id)),
         ]);
 
-        // Silently update cache in background if bank is already cached and has a newer version
+        // Silently update cache in background if bank is already cached and has a newer version or older schema
         const local = await offlineDb.questionBanks.get(id);
-        if (local?.downloaded && detail.contentVersion > local.contentVersion) {
+        const needsSchemaUpgrade =
+          (local?.packageSchemaVersion ?? 1) < OFFLINE_PACKAGE_SCHEMA_VERSION;
+        if (local?.downloaded && (detail.contentVersion > local.contentVersion || needsSchemaUpgrade)) {
           void this.downloadQuestionBank(id);
         }
 
@@ -138,9 +148,37 @@ export class PracticeDataService {
     };
   }
 
+  async getQuestionBankKnowledgePoints(
+    id: string,
+  ): Promise<QuestionBankKnowledgePointNodeDto[]> {
+    if (!this.connectivity.isOffline) {
+      try {
+        const res = await firstValueFrom(this.questionBankService.getKnowledgePoints(id));
+        return res.items ?? [];
+      } catch {
+        // Fallback to local cache
+      }
+    }
+
+    const [kpRecords, questions, trainings] = await Promise.all([
+      offlineDb.knowledgePoints.where('questionBankId').equals(id).toArray(),
+      offlineDb.questions.where('questionBankId').equals(id).toArray(),
+      offlineDb.trainings
+        .where('[questionBankId+trainingSource]')
+        .equals([id, 1])
+        .toArray(),
+    ]);
+
+    const trainedQuestionIds = new Set(trainings.map(t => t.questionId));
+    return buildKnowledgePointTree(kpRecords, questions, trainedQuestionIds);
+  }
+
   async downloadQuestionBank(id: string): Promise<{ updated: boolean; questionCount: number }> {
     const existing = await offlineDb.questionBanks.get(id);
-    const knownVersion = existing?.downloaded ? existing.contentVersion : undefined;
+    const hasCurrentSchema =
+      (existing?.packageSchemaVersion ?? 1) >= OFFLINE_PACKAGE_SCHEMA_VERSION;
+    const knownVersion =
+      existing?.downloaded && hasCurrentSchema ? existing.contentVersion : undefined;
     const pkg = await firstValueFrom(
       this.questionBankService.getOfflinePackage(id, knownVersion),
     );
@@ -151,6 +189,7 @@ export class PracticeDataService {
 
     const now = new Date().toISOString();
     const questions = pkg.questions ?? [];
+    const knowledgePoints = flattenKnowledgePointTree(id, pkg.knowledgePoints ?? []);
     const trainings = pkg.trainings ?? [];
     const favoriteIds = pkg.favoriteQuestionIds ?? [];
 
@@ -158,6 +197,7 @@ export class PracticeDataService {
       'rw',
       [
         offlineDb.questionBanks,
+        offlineDb.knowledgePoints,
         offlineDb.questions,
         offlineDb.trainings,
         offlineDb.favorites,
@@ -175,11 +215,17 @@ export class PracticeDataService {
           await offlineDb.questions.bulkPut(questions);
         }
 
+        await offlineDb.knowledgePoints.where('questionBankId').equals(id).delete();
+        if (knowledgePoints.length > 0) {
+          await offlineDb.knowledgePoints.bulkPut(knowledgePoints);
+        }
+
         await offlineDb.questionBanks.put({
           id,
           title: pkg.questionBank?.title ?? existing?.title ?? '',
           remark: pkg.questionBank?.remark ?? existing?.remark,
           contentVersion: pkg.contentVersion,
+          packageSchemaVersion: OFFLINE_PACKAGE_SCHEMA_VERSION,
           questionTypes: pkg.questionTypes ?? [],
           questionCount: questions.length,
           downloaded: true,
@@ -244,7 +290,13 @@ export class PracticeDataService {
   async clearQuestionBankCache(id: string): Promise<void> {
     await offlineDb.transaction(
       'rw',
-      [offlineDb.questionBanks, offlineDb.questions, offlineDb.favorites, offlineDb.mistakes],
+      [
+        offlineDb.questionBanks,
+        offlineDb.knowledgePoints,
+        offlineDb.questions,
+        offlineDb.favorites,
+        offlineDb.mistakes,
+      ],
       async () => {
         const [favIds, mistakeIds, bankQuestions] = await Promise.all([
           offlineDb.favorites.toCollection().primaryKeys(),
@@ -256,6 +308,7 @@ export class PracticeDataService {
         if (deletable.length > 0) {
           await offlineDb.questions.bulkDelete(deletable);
         }
+        await offlineDb.knowledgePoints.where('questionBankId').equals(id).delete();
         await offlineDb.questionBanks.delete(id);
       },
     );
@@ -375,6 +428,21 @@ export class PracticeDataService {
           .equals(input.questionBankId)
           .toArray();
       }
+
+      if (input.knowledgePointId) {
+        const kpRecords = await offlineDb.knowledgePoints
+          .where('questionBankId')
+          .equals(input.questionBankId)
+          .toArray();
+        const subtreeIds = collectKnowledgePointSubtreeIds(kpRecords, input.knowledgePointId);
+        if (subtreeIds.size === 0) {
+          return [];
+        }
+        questions = questions.filter(q =>
+          q.knowledgePointIds?.some(kpId => subtreeIds.has(kpId)),
+        );
+      }
+
       return questions.map(q => q.id!).filter(Boolean);
     }
 
@@ -446,6 +514,12 @@ export class PracticeDataService {
     } else {
       records = await offlineDb.trainings.toArray();
     }
+
+    records.sort(
+      (a, b) =>
+        (a.updatedAt || '').localeCompare(b.updatedAt || '') ||
+        a.questionId.localeCompare(b.questionId),
+    );
 
     return {
       items: records.map(r => ({

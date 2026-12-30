@@ -1,9 +1,12 @@
 import { CoreModule } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
-import { AsyncPipe } from '@angular/common';
+import { AsyncPipe, NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
-import { Router, ActivatedRoute } from '@angular/router';
-import { QuestionBankDetailDto } from '@proxy/question-management/question-banks';
+import { ActivatedRoute, Router } from '@angular/router';
+import {
+  QuestionBankDetailDto,
+  QuestionBankKnowledgePointNodeDto,
+} from '@proxy/question-management/question-banks';
 import { PracticeDataService, QuestionBankCacheStatus } from '../../offline/practice-data.service';
 import { ServerConnectivityService } from '../../offline/server-connectivity.service';
 
@@ -11,12 +14,15 @@ import { ServerConnectivityService } from '../../offline/server-connectivity.ser
   selector: 'app-question-banks-detail',
   templateUrl: './detail.component.html',
   styleUrls: ['./detail.component.scss'],
-  imports: [AsyncPipe, CoreModule],
+  imports: [AsyncPipe, NgTemplateOutlet, CoreModule],
 })
 export class QuestionBanksDetailComponent implements OnInit {
   id: string;
   questionBank: QuestionBankDetailDto;
   questionTypes: number[] = [];
+  knowledgePoints: QuestionBankKnowledgePointNodeDto[] = [];
+  expandedKnowledgePointIds = new Set<string>();
+  practiceMode: 0 | 1 = 0;
   cacheStatus: QuestionBankCacheStatus = { downloaded: false, hasUpdate: false };
   downloading = false;
   loadError = '';
@@ -38,15 +44,44 @@ export class QuestionBanksDetailComponent implements OnInit {
 
   async ngOnInit(): Promise<void> {
     try {
-      const { detail, questionTypes } = await this.practiceData.getQuestionBankDetail(this.id);
+      const [{ detail, questionTypes }, knowledgePoints] = await Promise.all([
+        this.practiceData.getQuestionBankDetail(this.id),
+        this.practiceData.getQuestionBankKnowledgePoints(this.id),
+      ]);
       this.questionBank = detail;
       this.questionTypes = questionTypes;
+      this.setKnowledgePoints(knowledgePoints);
       await this.refreshCacheStatus();
     } catch (err) {
       this.loadError = err instanceof Error ? err.message : '加载题库失败';
     } finally {
       this.cdr.markForCheck();
     }
+  }
+
+  private setKnowledgePoints(nodes: QuestionBankKnowledgePointNodeDto[]): void {
+    this.knowledgePoints = nodes ?? [];
+    this.expandedKnowledgePointIds = new Set(
+      this.knowledgePoints.filter(n => n.children?.length > 0).map(n => n.id),
+    );
+  }
+
+  setPracticeMode(mode: 0 | 1): void {
+    this.practiceMode = mode;
+    this.cdr.markForCheck();
+  }
+
+  toggleKnowledgePoint(id: string): void {
+    if (this.expandedKnowledgePointIds.has(id)) {
+      this.expandedKnowledgePointIds.delete(id);
+    } else {
+      this.expandedKnowledgePointIds.add(id);
+    }
+    this.cdr.markForCheck();
+  }
+
+  isKnowledgePointExpanded(id: string): boolean {
+    return this.expandedKnowledgePointIds.has(id);
   }
 
   async refreshCacheStatus(): Promise<void> {
@@ -65,6 +100,10 @@ export class QuestionBanksDetailComponent implements OnInit {
     this.cdr.markForCheck();
     try {
       const res = await this.practiceData.downloadQuestionBank(this.id);
+      if (res.updated) {
+        const knowledgePoints = await this.practiceData.getQuestionBankKnowledgePoints(this.id);
+        this.setKnowledgePoints(knowledgePoints);
+      }
       await this.refreshCacheStatus();
       if (res.updated) {
         this.toaster.success(`离线缓存已更新（共 ${res.questionCount} 题）`);
@@ -90,9 +129,28 @@ export class QuestionBanksDetailComponent implements OnInit {
     this.router.navigate(['/question-banks']);
   }
 
-  start(mode: number, type?: number): void {
+  startFull(): void {
     this.router.navigate([`/question-banks/${this.id}/train`], {
-      queryParams: { mode, type },
+      queryParams: { mode: this.practiceMode },
+    });
+  }
+
+  startByType(type: number): void {
+    this.router.navigate([`/question-banks/${this.id}/train`], {
+      queryParams: { mode: this.practiceMode, type },
+    });
+  }
+
+  startByKnowledgePoint(node: QuestionBankKnowledgePointNodeDto): void {
+    if (!node || node.questionCount <= 0) {
+      return;
+    }
+    this.router.navigate([`/question-banks/${this.id}/train`], {
+      queryParams: {
+        mode: this.practiceMode,
+        knowledgePointId: node.id,
+        knowledgePointName: node.name,
+      },
     });
   }
 }

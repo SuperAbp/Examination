@@ -57,6 +57,17 @@ public class QuestionBankController : ExamController, IQuestionBankAppService
     }
 
     /// <summary>
+    /// 知识点树
+    /// </summary>
+    /// <param name="id">题库Id</param>
+    /// <returns></returns>
+    [HttpGet("{id}/knowledge-points")]
+    public async Task<ListResultDto<QuestionBankKnowledgePointNodeDto>> GetKnowledgePointsAsync(Guid id)
+    {
+        return await _questionBankAppService.GetKnowledgePointsAsync(id);
+    }
+
+    /// <summary>
     /// 获取题库离线包
     /// </summary>
     /// <param name="id">题库Id</param>

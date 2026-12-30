@@ -30,6 +30,46 @@ namespace SuperAbp.Exam.QuestionManagement.QuestionBanks
             return new ListResultDto<int>(questionTypes.Select(q => q.Value).ToArray());
         }
 
+        public virtual async Task<ListResultDto<QuestionBankKnowledgePointNodeDto>> GetKnowledgePointsAsync(Guid id)
+        {
+            await questionBankRepository.GetAsync(id);
+
+            List<KnowledgePoint> knowledgePoints = await GetOrderedBankKnowledgePointsAsync(id);
+            if (knowledgePoints.Count == 0)
+            {
+                return new ListResultDto<QuestionBankKnowledgePointNodeDto>([]);
+            }
+
+            List<Guid> knowledgePointIds = knowledgePoints.Select(kp => kp.Id).ToList();
+            var qkpQueryable = await questionKnowledgePointRepository.GetQueryableAsync();
+            var questionQueryable = await questionRepository.GetQueryableAsync();
+            var pairs = await AsyncExecuter.ToListAsync(
+                from qkp in qkpQueryable
+                join q in questionQueryable on qkp.QuestionId equals q.Id
+                where q.QuestionBankId == id && knowledgePointIds.Contains(qkp.KnowledgePointId)
+                select new { qkp.KnowledgePointId, qkp.QuestionId });
+
+            Dictionary<Guid, HashSet<Guid>> directQuestionIdsByKp = pairs
+                .GroupBy(x => x.KnowledgePointId)
+                .ToDictionary(g => g.Key, g => g.Select(x => x.QuestionId).ToHashSet());
+
+            Guid userId = CurrentUser.GetId();
+            var trainingQueryable = await trainingRepository.GetQueryableAsync();
+            List<Guid> trainedQuestionIds = await AsyncExecuter.ToListAsync(
+                trainingQueryable
+                    .Where(t => t.UserId == userId
+                                && t.QuestionBankId == id
+                                && t.TrainingSource == TrainingSource.QuestionBank)
+                    .Select(t => t.QuestionId));
+
+            List<QuestionBankKnowledgePointNodeDto> tree = BuildKnowledgePointTree(
+                knowledgePoints,
+                directQuestionIdsByKp,
+                trainedQuestionIds.ToHashSet());
+
+            return new ListResultDto<QuestionBankKnowledgePointNodeDto>(tree);
+        }
+
         public virtual async Task<PagedResultDto<QuestionBankListDto>> GetListAsync(GetQuestionBanksInput input)
         {
             long totalCount = await questionBankRepository.GetCountAsync(input.Title);
@@ -70,8 +110,10 @@ namespace SuperAbp.Exam.QuestionManagement.QuestionBanks
                     .OrderBy(q => q.CreationTime)
                     .ThenBy(q => q.Id));
 
+            List<KnowledgePoint> bankKnowledgePoints = await GetOrderedBankKnowledgePointsAsync(id);
             List<Guid> questionIds = questions.Select(q => q.Id).ToList();
-            Dictionary<Guid, string[]> knowledgePointMap = [];
+            Dictionary<Guid, List<(Guid Id, string Name)>> knowledgePointsByQuestion = [];
+            Dictionary<Guid, HashSet<Guid>> directQuestionIdsByKp = [];
             if (questionIds.Count > 0)
             {
                 var qkpQueryable = await questionKnowledgePointRepository.GetQueryableAsync();
@@ -80,11 +122,15 @@ namespace SuperAbp.Exam.QuestionManagement.QuestionBanks
                     from qkp in qkpQueryable
                     join kp in kpQueryable on qkp.KnowledgePointId equals kp.Id
                     where questionIds.Contains(qkp.QuestionId)
-                    select new { qkp.QuestionId, kp.Name });
+                    select new { qkp.QuestionId, kp.Id, kp.Name });
 
-                knowledgePointMap = kpPairs
+                knowledgePointsByQuestion = kpPairs
                     .GroupBy(x => x.QuestionId)
-                    .ToDictionary(g => g.Key, g => g.Select(x => x.Name).ToArray());
+                    .ToDictionary(g => g.Key, g => g.Select(x => (x.Id, x.Name)).ToList());
+
+                directQuestionIdsByKp = kpPairs
+                    .GroupBy(x => x.Id)
+                    .ToDictionary(g => g.Key, g => g.Select(x => x.QuestionId).ToHashSet());
             }
 
             List<QuestionDetailDto> questionDtos = questions.Select(q =>
@@ -92,9 +138,10 @@ namespace SuperAbp.Exam.QuestionManagement.QuestionBanks
                 var dto = ObjectMapper.Map<Question, QuestionDetailDto>(q);
                 dto.Options = ObjectMapper.Map<List<QuestionOption>, List<QuestionOptionDto>>(
                     q.Options.OrderBy(o => o.Sort).ToList());
-                if (knowledgePointMap.TryGetValue(q.Id, out var kpNames))
+                if (knowledgePointsByQuestion.TryGetValue(q.Id, out var kps))
                 {
-                    dto.KnowledgePoints = kpNames;
+                    dto.KnowledgePointIds = kps.Select(x => x.Id).ToArray();
+                    dto.KnowledgePoints = kps.Select(x => x.Name).ToArray();
                 }
                 return dto;
             }).ToList();
@@ -108,7 +155,20 @@ namespace SuperAbp.Exam.QuestionManagement.QuestionBanks
             Guid userId = CurrentUser.GetId();
             var trainingQueryable = await trainingRepository.GetQueryableAsync();
             List<Training> trainings = await AsyncExecuter.ToListAsync(
-                trainingQueryable.Where(t => t.UserId == userId && t.QuestionBankId == id));
+                trainingQueryable
+                    .Where(t => t.UserId == userId && t.QuestionBankId == id)
+                    .OrderBy(t => t.LastModificationTime ?? t.CreationTime)
+                    .ThenBy(t => t.Id));
+
+            HashSet<Guid> trainedQuestionIds = trainings
+                .Where(t => t.TrainingSource == TrainingSource.QuestionBank)
+                .Select(t => t.QuestionId)
+                .ToHashSet();
+
+            List<QuestionBankKnowledgePointNodeDto> knowledgePointTree = BuildKnowledgePointTree(
+                bankKnowledgePoints,
+                directQuestionIdsByKp,
+                trainedQuestionIds);
 
             List<Guid> favoriteQuestionIds = [];
             if (questionIds.Count > 0)
@@ -127,10 +187,88 @@ namespace SuperAbp.Exam.QuestionManagement.QuestionBanks
                 NotModified = false,
                 QuestionBank = ObjectMapper.Map<QuestionBank, QuestionBankDetailDto>(bank),
                 QuestionTypes = questionTypes,
+                KnowledgePoints = knowledgePointTree,
                 Questions = questionDtos,
                 Trainings = ObjectMapper.Map<List<Training>, List<TrainingListDto>>(trainings),
                 FavoriteQuestionIds = favoriteQuestionIds
             };
+        }
+
+        private async Task<List<KnowledgePoint>> GetOrderedBankKnowledgePointsAsync(Guid questionBankId)
+        {
+            var kpQueryable = await knowledgePointRepository.GetQueryableAsync();
+            return await AsyncExecuter.ToListAsync(
+                kpQueryable
+                    .Where(kp => kp.QuestionBankId == questionBankId)
+                    .OrderBy(kp => kp.CreationTime)
+                    .ThenBy(kp => kp.Id));
+        }
+
+        private static List<QuestionBankKnowledgePointNodeDto> BuildKnowledgePointTree(
+            List<KnowledgePoint> knowledgePoints,
+            Dictionary<Guid, HashSet<Guid>> directQuestionIdsByKp,
+            HashSet<Guid> trainedQuestionIds)
+        {
+            if (knowledgePoints.Count == 0)
+            {
+                return [];
+            }
+
+            Dictionary<Guid, List<KnowledgePoint>> childrenByParent = knowledgePoints
+                .GroupBy(kp => kp.ParentId ?? Guid.Empty)
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+            (List<QuestionBankKnowledgePointNodeDto> nodes, _) = BuildNodes(
+                Guid.Empty,
+                childrenByParent,
+                directQuestionIdsByKp,
+                trainedQuestionIds);
+
+            return nodes;
+        }
+
+        private static (List<QuestionBankKnowledgePointNodeDto> Nodes, HashSet<Guid> SubtreeQuestionIds) BuildNodes(
+            Guid parentId,
+            Dictionary<Guid, List<KnowledgePoint>> childrenByParent,
+            Dictionary<Guid, HashSet<Guid>> directQuestionIdsByKp,
+            HashSet<Guid> trainedQuestionIds)
+        {
+            if (!childrenByParent.TryGetValue(parentId, out var children))
+            {
+                return ([], []);
+            }
+
+            List<QuestionBankKnowledgePointNodeDto> nodes = [];
+            HashSet<Guid> allSubtreeQuestionIds = [];
+
+            foreach (KnowledgePoint kp in children)
+            {
+                (List<QuestionBankKnowledgePointNodeDto> childNodes, HashSet<Guid> childQuestionIds) = BuildNodes(
+                    kp.Id,
+                    childrenByParent,
+                    directQuestionIdsByKp,
+                    trainedQuestionIds);
+
+                HashSet<Guid> nodeQuestionIds = new(childQuestionIds);
+                if (directQuestionIdsByKp.TryGetValue(kp.Id, out var directIds))
+                {
+                    nodeQuestionIds.UnionWith(directIds);
+                }
+
+                nodes.Add(new QuestionBankKnowledgePointNodeDto
+                {
+                    Id = kp.Id,
+                    ParentId = kp.ParentId,
+                    Name = kp.Name,
+                    QuestionCount = nodeQuestionIds.Count,
+                    TrainedCount = nodeQuestionIds.Count(qId => trainedQuestionIds.Contains(qId)),
+                    Children = childNodes
+                });
+
+                allSubtreeQuestionIds.UnionWith(nodeQuestionIds);
+            }
+
+            return (nodes, allSubtreeQuestionIds);
         }
     }
 }

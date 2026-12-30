@@ -29,12 +29,16 @@ public class TrainingRepository(IDbContextProvider<IExamDbContext> dbContextProv
     {
         var queryable = await GetQueryableAsync();
 
-        return await queryable
-            .WhereIf(trainingSource.HasValue, p => p.TrainingSource == trainingSource.Value)
-            .WhereIf(questionRepositoryId.HasValue, p => p.QuestionBankId == questionRepositoryId.Value)
-            .WhereIf(userId.HasValue, p => p.UserId == userId.Value)
-            .OrderBy(string.IsNullOrWhiteSpace(sorting) ? TrainingConsts.DefaultSorting : sorting)
-            .OrderBy(q => EF.Functions.Random())
+        IQueryable<Training> filtered = queryable
+            .WhereIf(trainingSource.HasValue, p => p.TrainingSource == trainingSource!.Value)
+            .WhereIf(questionRepositoryId.HasValue, p => p.QuestionBankId == questionRepositoryId!.Value)
+            .WhereIf(userId.HasValue, p => p.UserId == userId!.Value);
+
+        IQueryable<Training> ordered = string.IsNullOrWhiteSpace(sorting)
+            ? filtered.OrderBy(p => p.LastModificationTime ?? p.CreationTime).ThenBy(p => p.Id)
+            : filtered.OrderBy(sorting);
+
+        return await ordered
             .PageBy(skipCount, maxResultCount)
             .ToListAsync(cancellationToken: cancellationToken);
     }

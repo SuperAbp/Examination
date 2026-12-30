@@ -4,6 +4,7 @@ import { Injectable, inject } from '@angular/core';
 import type {
   GetQuestionBanksInput,
   QuestionBankDetailDto,
+  QuestionBankKnowledgePointNodeDto,
   QuestionBankListDto,
   QuestionBankOfflinePackageDto,
 } from '../question-management/question-banks/models';
@@ -37,6 +38,13 @@ export class QuestionBankService {
     this.restService.request<any, ListResultDto<number>>({
       method: 'GET',
       url: `/api/question-banks/${id}/question-types`,
+    },
+    { apiName: this.apiName,...config });
+
+  getKnowledgePoints = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, ListResultDto<QuestionBankKnowledgePointNodeDto>>({
+      method: 'GET',
+      url: `/api/question-banks/${id}/knowledge-points`,
     },
     { apiName: this.apiName,...config });
 

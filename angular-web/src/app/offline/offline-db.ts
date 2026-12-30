@@ -15,15 +15,26 @@ export interface OfflineUserSnapshot {
   savedAt: string;
 }
 
+export const OFFLINE_PACKAGE_SCHEMA_VERSION = 2;
+
 export interface OfflineQuestionBankRecord {
   id: string;
   title: string;
   remark?: string;
   contentVersion: number;
+  packageSchemaVersion?: number;
   questionTypes: number[];
   questionCount: number;
   downloaded: boolean;
   downloadedAt?: string;
+}
+
+export interface OfflineKnowledgePointRecord {
+  id: string;
+  questionBankId: string;
+  parentId?: string;
+  name: string;
+  order: number;
 }
 
 export interface OfflineTrainingRecord {
@@ -90,6 +101,7 @@ export function favoriteSyncKey(questionId: string): string {
 export class ExamOfflineDb extends Dexie {
   meta!: Table<OfflineMetaRecord, string>;
   questionBanks!: Table<OfflineQuestionBankRecord, string>;
+  knowledgePoints!: Table<OfflineKnowledgePointRecord, string>;
   questions!: Table<QuestionDetailDto, string>;
   trainings!: Table<OfflineTrainingRecord, string>;
   favorites!: Table<OfflineFavoriteRecord, string>;
@@ -101,6 +113,16 @@ export class ExamOfflineDb extends Dexie {
     this.version(1).stores({
       meta: '&key',
       questionBanks: '&id, title, contentVersion, downloaded, downloadedAt',
+      questions: '&id, questionBankId, questionType, [questionBankId+questionType]',
+      trainings: '&key, id, questionId, questionBankId, trainingSource, [questionBankId+trainingSource]',
+      favorites: '&questionId, creationTime',
+      mistakes: '&questionId, errorCount, lastWrongTime',
+      syncQueue: '&key, type, questionId, clientUpdatedAt',
+    });
+    this.version(2).stores({
+      meta: '&key',
+      questionBanks: '&id, title, contentVersion, downloaded, downloadedAt',
+      knowledgePoints: '&id, questionBankId, parentId',
       questions: '&id, questionBankId, questionType, [questionBankId+questionType]',
       trainings: '&key, id, questionId, questionBankId, trainingSource, [questionBankId+trainingSource]',
       favorites: '&questionId, creationTime',

@@ -6,6 +6,7 @@ export interface GetQuestionsInput {
   isFavorite: boolean;
   questionId?: string;
   questionBankId?: string;
+  knowledgePointId?: string;
 }
 
 export interface QuestionDetailDto extends EntityDto<string> {
@@ -13,6 +14,7 @@ export interface QuestionDetailDto extends EntityDto<string> {
   questionBankId?: string;
   content?: string;
   analysis?: string;
+  knowledgePointIds?: string[];
   knowledgePoints: string[];
   options: QuestionOptionDto[];
 }
