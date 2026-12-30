@@ -17,6 +17,31 @@ export interface OfflineUserSnapshot {
 
 export const OFFLINE_PACKAGE_SCHEMA_VERSION = 2;
 
+export const PracticeMode = {
+  Practice: 0,
+  Memorize: 1,
+} as const;
+
+export type PracticeModeValue = (typeof PracticeMode)[keyof typeof PracticeMode];
+
+export const TrainingSource = {
+  QuestionBank: 1,
+  Favorite: 2,
+  Mistake: 3,
+} as const;
+
+export function needsPackageSchemaUpgrade(record?: OfflineQuestionBankRecord): boolean {
+  return Boolean(record?.downloaded) && (record!.packageSchemaVersion ?? 1) < OFFLINE_PACKAGE_SCHEMA_VERSION;
+}
+
+export function parseTimestampMs(value?: string | null): number | null {
+  if (!value) {
+    return null;
+  }
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : null;
+}
+
 export interface OfflineQuestionBankRecord {
   id: string;
   title: string;

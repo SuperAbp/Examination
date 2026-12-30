@@ -1,13 +1,12 @@
 import { LocalizationService } from '@abp/ng.core';
 import { ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import {
-  QuestionBankDetailDto,
-  QuestionBankKnowledgePointNodeDto,
-} from '@proxy/question-management/question-banks';
+import { QuestionBankDetailDto } from '@proxy/question-management/question-banks';
 import { GetQuestionsInput } from '@proxy/question-management/questions';
 import { GetTrainsInput, TrainingListDto } from '@proxy/training-management';
 import { TrainComponent, TrainConfig } from '@shared/components/train';
+import { findKnowledgePointName } from '../../offline/knowledge-point-tree.util';
+import { PracticeMode, TrainingSource } from '../../offline/offline-db';
 import { PracticeDataService } from '../../offline/practice-data.service';
 
 @Component({
@@ -18,7 +17,7 @@ import { PracticeDataService } from '../../offline/practice-data.service';
   imports: [TrainComponent],
 })
 export class QuestionBanksTrainComponent implements OnInit {
-  mode = 0;
+  mode: number = PracticeMode.Practice;
   type?: number;
   knowledgePointId?: string;
   knowledgePointName?: string;
@@ -40,7 +39,7 @@ export class QuestionBanksTrainComponent implements OnInit {
     });
     this.activatedRoute.queryParams.subscribe(queryParams => {
       const rawMode = queryParams['mode'];
-      this.mode = rawMode !== undefined && rawMode !== '' ? +rawMode : 0;
+      this.mode = rawMode !== undefined && rawMode !== '' ? +rawMode : PracticeMode.Practice;
 
       const rawType = queryParams['type'];
       this.type = rawType !== undefined && rawType !== '' ? +rawType : undefined;
@@ -61,7 +60,7 @@ export class QuestionBanksTrainComponent implements OnInit {
       } as GetQuestionsInput),
       this.practiceData.getTrainings({
         questionBankId: this.questionBankId,
-        trainingSource: 1,
+        trainingSource: TrainingSource.QuestionBank,
       } as GetTrainsInput),
     ]);
 
@@ -70,7 +69,7 @@ export class QuestionBanksTrainComponent implements OnInit {
 
     this.questionBank = detail;
     this.trainConfig = {
-      trainingSource: 1,
+      trainingSource: TrainingSource.QuestionBank,
       title,
       mode: this.mode,
     };
@@ -88,28 +87,10 @@ export class QuestionBanksTrainComponent implements OnInit {
     }
     try {
       const tree = await this.practiceData.getQuestionBankKnowledgePoints(this.questionBankId);
-      return this.findNodeName(tree, this.knowledgePointId);
+      return findKnowledgePointName(tree, this.knowledgePointId);
     } catch {
       return undefined;
     }
-  }
-
-  private findNodeName(
-    nodes: QuestionBankKnowledgePointNodeDto[],
-    targetId: string,
-  ): string | undefined {
-    for (const node of nodes) {
-      if (node.id === targetId) {
-        return node.name;
-      }
-      if (node.children?.length) {
-        const found = this.findNodeName(node.children, targetId);
-        if (found) {
-          return found;
-        }
-      }
-    }
-    return undefined;
   }
 
   private buildTitle(bankTitle: string, knowledgePointName?: string): string {

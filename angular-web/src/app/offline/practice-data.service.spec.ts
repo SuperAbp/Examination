@@ -266,7 +266,7 @@ describe('PracticeDataService - knowledge points & offline cache v2', () => {
     expect(afterClear).toEqual([]);
   });
 
-  it('returns offline trainings ordered by updatedAt ascending', async () => {
+  it('returns offline trainings ordered by updatedAt ascending even across fractional seconds and timezone offsets', async () => {
     await offlineDb.trainings.bulkPut([
       {
         key: '1:q-1',
@@ -275,7 +275,8 @@ describe('PracticeDataService - knowledge points & offline cache v2', () => {
         questionBankId: bankId,
         trainingSource: 1,
         right: false,
-        updatedAt: '2026-01-03T08:00:00.000Z',
+        // 10:00:00.500 UTC (later than 10:00:00Z, even though '.' < 'Z' lexicographically)
+        updatedAt: '2026-07-01T10:00:00.5Z',
       },
       {
         key: '1:q-2',
@@ -284,7 +285,8 @@ describe('PracticeDataService - knowledge points & offline cache v2', () => {
         questionBankId: bankId,
         trainingSource: 1,
         right: true,
-        updatedAt: '2026-01-01T12:00:00.000Z',
+        // 09:59:00 UTC expressed in +08:00 (17:59 > 10:00 lexicographically, but earlier in epoch ms)
+        updatedAt: '2026-07-01T17:59:00+08:00',
       },
       {
         key: '1:q-3',
@@ -293,7 +295,7 @@ describe('PracticeDataService - knowledge points & offline cache v2', () => {
         questionBankId: bankId,
         trainingSource: 1,
         right: true,
-        updatedAt: '2026-01-02T09:00:00.000Z',
+        updatedAt: '2026-07-01T10:00:00Z',
       },
     ]);
 

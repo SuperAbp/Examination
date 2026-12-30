@@ -18,18 +18,21 @@ import {
 } from '@proxy/question-management/question-banks/models';
 import { GetQuestionsInput, QuestionDetailDto } from '@proxy/question-management/questions/models';
 import { GetTrainsInput, TrainingListDto } from '@proxy/training-management/models';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, Subject } from 'rxjs';
 import {
   buildKnowledgePointTree,
   collectKnowledgePointSubtreeIds,
   flattenKnowledgePointTree,
 } from './knowledge-point-tree.util';
 import {
+  needsPackageSchemaUpgrade,
   OFFLINE_PACKAGE_SCHEMA_VERSION,
   offlineDb,
   OfflineQuestionBankRecord,
   OfflineTrainingRecord,
+  parseTimestampMs,
   trainingRecordKey,
+  TrainingSource,
 } from './offline-db';
 import { OfflineSyncService } from './offline-sync.service';
 import { ServerConnectivityService } from './server-connectivity.service';
@@ -54,6 +57,8 @@ export class PracticeDataService {
   private readonly offlinePracticeService = inject(OfflinePracticeService);
   private readonly connectivity = inject(ServerConnectivityService);
   private readonly offlineSync = inject(OfflineSyncService);
+  private readonly bankCacheUpdatedSubject = new Subject<string>();
+  readonly bankCacheUpdated$ = this.bankCacheUpdatedSubject.asObservable();
 
   async getQuestionBankCacheMap(): Promise<Map<string, OfflineQuestionBankRecord>> {
     const records = await offlineDb.questionBanks.toArray();
@@ -69,7 +74,7 @@ export class PracticeDataService {
       return { downloaded: false, hasUpdate: false };
     }
     const hasUpdate =
-      (local.packageSchemaVersion ?? 1) < OFFLINE_PACKAGE_SCHEMA_VERSION ||
+      needsPackageSchemaUpgrade(local) ||
       (remoteVersion !== undefined && remoteVersion > (local.contentVersion ?? 0));
     return {
       downloaded: true,
@@ -122,9 +127,7 @@ export class PracticeDataService {
 
         // Silently update cache in background if bank is already cached and has a newer version or older schema
         const local = await offlineDb.questionBanks.get(id);
-        const needsSchemaUpgrade =
-          (local?.packageSchemaVersion ?? 1) < OFFLINE_PACKAGE_SCHEMA_VERSION;
-        if (local?.downloaded && (detail.contentVersion > local.contentVersion || needsSchemaUpgrade)) {
+        if (local?.downloaded && (detail.contentVersion > local.contentVersion || needsPackageSchemaUpgrade(local))) {
           void this.downloadQuestionBank(id);
         }
 
@@ -165,7 +168,7 @@ export class PracticeDataService {
       offlineDb.questions.where('questionBankId').equals(id).toArray(),
       offlineDb.trainings
         .where('[questionBankId+trainingSource]')
-        .equals([id, 1])
+        .equals([id, TrainingSource.QuestionBank])
         .toArray(),
     ]);
 
@@ -175,10 +178,10 @@ export class PracticeDataService {
 
   async downloadQuestionBank(id: string): Promise<{ updated: boolean; questionCount: number }> {
     const existing = await offlineDb.questionBanks.get(id);
-    const hasCurrentSchema =
-      (existing?.packageSchemaVersion ?? 1) >= OFFLINE_PACKAGE_SCHEMA_VERSION;
     const knownVersion =
-      existing?.downloaded && hasCurrentSchema ? existing.contentVersion : undefined;
+      existing?.downloaded && !needsPackageSchemaUpgrade(existing)
+        ? existing.contentVersion
+        : undefined;
     const pkg = await firstValueFrom(
       this.questionBankService.getOfflinePackage(id, knownVersion),
     );
@@ -263,6 +266,7 @@ export class PracticeDataService {
       },
     );
 
+    this.bankCacheUpdatedSubject.next(id);
     return { updated: true, questionCount: questions.length };
   }
 
@@ -312,6 +316,7 @@ export class PracticeDataService {
         await offlineDb.questionBanks.delete(id);
       },
     );
+    this.bankCacheUpdatedSubject.next(id);
   }
 
   async syncUserPracticePackage(): Promise<{
@@ -515,11 +520,20 @@ export class PracticeDataService {
       records = await offlineDb.trainings.toArray();
     }
 
-    records.sort(
-      (a, b) =>
-        (a.updatedAt || '').localeCompare(b.updatedAt || '') ||
-        a.questionId.localeCompare(b.questionId),
-    );
+    records.sort((a, b) => {
+      const timeA = parseTimestampMs(a.updatedAt);
+      const timeB = parseTimestampMs(b.updatedAt);
+      if (timeA !== null && timeB !== null && timeA !== timeB) {
+        return timeA - timeB;
+      }
+      if (timeA === null && timeB !== null) {
+        return -1;
+      }
+      if (timeA !== null && timeB === null) {
+        return 1;
+      }
+      return a.questionId.localeCompare(b.questionId);
+    });
 
     return {
       items: records.map(r => ({

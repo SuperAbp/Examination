@@ -138,3 +138,21 @@ export function collectKnowledgePointSubtreeIds(
 
   return subtree;
 }
+
+export function findKnowledgePointName(
+  nodes: QuestionBankKnowledgePointNodeDto[],
+  targetId: string,
+): string | undefined {
+  for (const node of nodes) {
+    if (node.id === targetId) {
+      return node.name;
+    }
+    if (node.children?.length) {
+      const found = findKnowledgePointName(node.children, targetId);
+      if (found) {
+        return found;
+      }
+    }
+  }
+  return undefined;
+}

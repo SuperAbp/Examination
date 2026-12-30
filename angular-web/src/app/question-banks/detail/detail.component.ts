@@ -1,12 +1,14 @@
 import { CoreModule } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { AsyncPipe, NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, inject, OnInit } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
   QuestionBankDetailDto,
   QuestionBankKnowledgePointNodeDto,
 } from '@proxy/question-management/question-banks';
+import { PracticeMode, PracticeModeValue } from '../../offline/offline-db';
 import { PracticeDataService, QuestionBankCacheStatus } from '../../offline/practice-data.service';
 import { ServerConnectivityService } from '../../offline/server-connectivity.service';
 
@@ -17,12 +19,13 @@ import { ServerConnectivityService } from '../../offline/server-connectivity.ser
   imports: [AsyncPipe, NgTemplateOutlet, CoreModule],
 })
 export class QuestionBanksDetailComponent implements OnInit {
+  readonly PracticeMode = PracticeMode;
   id: string;
   questionBank: QuestionBankDetailDto;
   questionTypes: number[] = [];
   knowledgePoints: QuestionBankKnowledgePointNodeDto[] = [];
   expandedKnowledgePointIds = new Set<string>();
-  practiceMode: 0 | 1 = 0;
+  practiceMode: PracticeModeValue = PracticeMode.Practice;
   cacheStatus: QuestionBankCacheStatus = { downloaded: false, hasUpdate: false };
   downloading = false;
   loadError = '';
@@ -33,13 +36,21 @@ export class QuestionBanksDetailComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly activatedRoute = inject(ActivatedRoute);
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly isOffline$ = this.connectivity.isOffline$;
 
   constructor() {
-    this.activatedRoute.params.subscribe(params => {
+    this.activatedRoute.params.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
       this.id = params['id'];
     });
+    this.practiceData.bankCacheUpdated$
+      ?.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(updatedBankId => {
+        if (updatedBankId === this.id) {
+          void this.refreshCacheStatus();
+        }
+      });
   }
 
   async ngOnInit(): Promise<void> {
@@ -66,7 +77,7 @@ export class QuestionBanksDetailComponent implements OnInit {
     );
   }
 
-  setPracticeMode(mode: 0 | 1): void {
+  setPracticeMode(mode: PracticeModeValue): void {
     this.practiceMode = mode;
     this.cdr.markForCheck();
   }

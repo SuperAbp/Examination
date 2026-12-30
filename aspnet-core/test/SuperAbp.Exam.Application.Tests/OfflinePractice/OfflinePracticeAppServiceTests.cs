@@ -24,6 +24,8 @@ public abstract class OfflinePracticeAppServiceTests<TStartupModule> : ExamAppli
     private readonly ITrainingRepository _trainingRepository;
     private readonly IMistakeRepository _mistakeRepository;
     private readonly IFavoriteRepository _favoriteRepository;
+    private readonly IQuestionRepository _questionRepository;
+    private readonly QuestionManager _questionManager;
 
     protected OfflinePracticeAppServiceTests()
     {
@@ -35,6 +37,8 @@ public abstract class OfflinePracticeAppServiceTests<TStartupModule> : ExamAppli
         _trainingRepository = GetRequiredService<ITrainingRepository>();
         _mistakeRepository = GetRequiredService<IMistakeRepository>();
         _favoriteRepository = GetRequiredService<IFavoriteRepository>();
+        _questionRepository = GetRequiredService<IQuestionRepository>();
+        _questionManager = GetRequiredService<QuestionManager>();
     }
 
     [Fact]
@@ -42,10 +46,8 @@ public abstract class OfflinePracticeAppServiceTests<TStartupModule> : ExamAppli
     {
         await WithUnitOfWorkAsync(async () =>
         {
-            var questionRepository = GetRequiredService<IQuestionRepository>();
-            var questionManager = GetRequiredService<QuestionManager>();
-            var q11 = await questionRepository.GetAsync(_testData.Question11Id);
-            await questionManager.SetKnowledgePointAsync(q11, [_testData.KnowledgePoint11Id]);
+            var q11 = await _questionRepository.GetAsync(_testData.Question11Id);
+            await _questionManager.SetKnowledgePointAsync(q11, [_testData.KnowledgePoint11Id]);
         });
         await _favoriteAppService.CreateAsync(_testData.Question11Id);
 

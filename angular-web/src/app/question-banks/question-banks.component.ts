@@ -14,7 +14,7 @@ import {
   GetQuestionBanksInput,
 } from '@proxy/question-management/question-banks';
 import { from } from 'rxjs';
-import { OfflineQuestionBankRecord } from '../offline/offline-db';
+import { needsPackageSchemaUpgrade, OfflineQuestionBankRecord } from '../offline/offline-db';
 import { PracticeDataService } from '../offline/practice-data.service';
 import { ServerConnectivityService } from '../offline/server-connectivity.service';
 
@@ -78,7 +78,10 @@ export class QuestionBanksComponent implements OnInit {
     if (!cached?.downloaded) {
       return false;
     }
-    return (row.contentVersion ?? 1) > (cached.contentVersion ?? 0);
+    return (
+      needsPackageSchemaUpgrade(cached) ||
+      (row.contentVersion ?? 1) > (cached.contentVersion ?? 0)
+    );
   }
 
   async downloadBank(row: QuestionBankListDto): Promise<void> {

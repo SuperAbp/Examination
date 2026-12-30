@@ -59,7 +59,7 @@ describe('TrainComponent', () => {
         questionBankId: 'bank-1',
         trainingSource: 1,
         right: true,
-        updatedAt: '2026-01-01T10:00:00.000Z',
+        updatedAt: '2026-07-01T10:00:00Z',
       },
       {
         id: 't-2',
@@ -67,7 +67,8 @@ describe('TrainComponent', () => {
         questionBankId: 'bank-1',
         trainingSource: 1,
         right: false,
-        updatedAt: '2026-01-02T10:00:00.000Z',
+        // 500ms later than q-1 ('.' < 'Z' lexicographically, verifies epoch ms comparison)
+        updatedAt: '2026-07-01T10:00:00.5Z',
       },
       {
         id: 't-other',
@@ -75,7 +76,7 @@ describe('TrainComponent', () => {
         questionBankId: 'bank-1',
         trainingSource: 1,
         right: true,
-        updatedAt: '2026-01-05T10:00:00.000Z',
+        updatedAt: '2026-07-05T10:00:00.000Z',
       },
     ];
 
