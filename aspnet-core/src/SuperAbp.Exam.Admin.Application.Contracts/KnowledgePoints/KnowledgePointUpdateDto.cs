@@ -1,10 +1,5 @@
-﻿using System;
+﻿namespace SuperAbp.Exam.Admin.KnowledgePoints;
 
-namespace SuperAbp.Exam.Admin.KnowledgePoints;
-
-public class KnowledgePointUpdateDto
+public class KnowledgePointUpdateDto : KnowledgePointCreateOrUpdateDtoBase
 {
-    public Guid? ParentId { get; set; }
-
-    public required string Name { get; set; }
 }

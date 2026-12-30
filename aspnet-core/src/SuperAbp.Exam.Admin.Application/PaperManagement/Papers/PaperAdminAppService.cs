@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Authorization;
-using SuperAbp.Exam.KnowledgePoints;
 using SuperAbp.Exam.PaperManagement.Papers;
 using SuperAbp.Exam.Permissions;
 using SuperAbp.Exam.QuestionManagement.Questions;
@@ -7,7 +6,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using static SuperAbp.Exam.Admin.PaperManagement.Papers.PaperCreateOrUpdateDtoBase;
 using static SuperAbp.Exam.Admin.PaperManagement.Papers.PaperCreateOrUpdateDtoBase.PaperSectionDto;
@@ -18,8 +16,7 @@ namespace SuperAbp.Exam.Admin.PaperManagement.Papers
     public class PaperAdminAppService(
         IPaperRepository paperRepository,
         PaperManager paperManager,
-        IQuestionRepository questionRepository,
-        IKnowledgePointRepository knowledgePointRepository)
+        IQuestionRepository questionRepository)
         : ExamAppService, IPaperAdminAppService
     {
         public virtual async Task<PagedResultDto<PaperListDto>> GetListAsync(GetPapersInput input)
@@ -93,29 +90,12 @@ namespace SuperAbp.Exam.Admin.PaperManagement.Papers
                 return;
             }
 
-            List<PaperQuestionRuleDto> rulesWithKnowledgePoint = sections
+            IEnumerable<(Guid QuestionBankId, Guid KnowledgePointId)> rulesWithKnowledgePoint = sections
                 .SelectMany(s => s.PaperQuestionRules)
                 .Where(r => r.KnowledgePointId.HasValue)
-                .ToList();
-            if (rulesWithKnowledgePoint.Count == 0)
-            {
-                return;
-            }
+                .Select(r => (r.QuestionBankId, r.KnowledgePointId!.Value));
 
-            List<Guid> knowledgePointIds = rulesWithKnowledgePoint
-                .Select(r => r.KnowledgePointId!.Value)
-                .Distinct()
-                .ToList();
-            Dictionary<Guid, Guid> knowledgePointBankMap = (await knowledgePointRepository.GetListAsync(kp => knowledgePointIds.Contains(kp.Id)))
-                .ToDictionary(kp => kp.Id, kp => kp.QuestionBankId);
-
-            foreach (PaperQuestionRuleDto rule in rulesWithKnowledgePoint)
-            {
-                if (!knowledgePointBankMap.TryGetValue(rule.KnowledgePointId!.Value, out Guid bankId) || bankId != rule.QuestionBankId)
-                {
-                    throw new BusinessException(ExamDomainErrorCodes.Papers.KnowledgePointNotInQuestionBank);
-                }
-            }
+            await paperManager.ValidateKnowledgePointRulesAsync(rulesWithKnowledgePoint);
         }
 
         protected virtual async Task<bool> CalculateManualReviewAsync(PaperType paperType, PaperSectionDto[] sections)

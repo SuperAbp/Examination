@@ -216,7 +216,7 @@
         {
             QuestionBankId = questionBankId.Value
         });
-        knowledgePointOptions = FlattenKnowledgePoints(knowledgePoints.Items, 0);
+        knowledgePointOptions = KnowledgePointTreeHelper.Flatten(knowledgePoints.Items);
     }
 
     private async Task<GridData<QuestionListDto>> LoadServerDataAsync(GridState<QuestionListDto> state, CancellationToken cancellationToken)
@@ -311,22 +311,4 @@
     {
         return value.Length <= maxLength ? value : value[..maxLength] + "…";
     }
-
-    private List<KnowledgePointOption> FlattenKnowledgePoints(IEnumerable<KnowledgePointNodeDto> nodes, int level)
-    {
-        var result = new List<KnowledgePointOption>();
-        foreach (var node in nodes)
-        {
-            var label = string.Concat(Enumerable.Repeat("　", level)) + node.Name;
-            result.Add(new KnowledgePointOption(node.Id, label));
-            if (node.Children is { Count: > 0 })
-            {
-                result.AddRange(FlattenKnowledgePoints(node.Children, level + 1));
-            }
-        }
-
-        return result;
-    }
-
-    private sealed record KnowledgePointOption(Guid Id, string Label);
 }

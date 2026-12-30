@@ -1,5 +1,8 @@
-﻿namespace SuperAbp.Exam.Admin.KnowledgePoints;
+﻿using System;
 
-public class KnowledgePointCreateDto : GetKnowledgePointForEditorOutput
+namespace SuperAbp.Exam.Admin.KnowledgePoints;
+
+public class KnowledgePointCreateDto : KnowledgePointCreateOrUpdateDtoBase
 {
+    public Guid QuestionBankId { get; set; }
 }

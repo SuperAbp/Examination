@@ -51,24 +51,24 @@ public class KnowledgePointAdminAppService(IKnowledgePointRepository knowledgePo
 
     public async Task<GetKnowledgePointForEditorOutput> GetEditorAsync(Guid id)
     {
-        KnowledgePoint category = await KnowledgePointRepository.GetAsync(id);
-        return ObjectMapper.Map<KnowledgePoint, GetKnowledgePointForEditorOutput>(category);
+        KnowledgePoint knowledgePoint = await KnowledgePointRepository.GetAsync(id);
+        return ObjectMapper.Map<KnowledgePoint, GetKnowledgePointForEditorOutput>(knowledgePoint);
     }
 
     [Authorize(ExamPermissions.KnowledgePoints.Create)]
     public async Task<Guid> CreateAsync(KnowledgePointCreateDto input)
     {
-        KnowledgePoint category = await KnowledgePointManager.CreateAsync(input.QuestionBankId, input.Name, input.ParentId);
-        await KnowledgePointRepository.InsertAsync(category);
-        return category.Id;
+        KnowledgePoint knowledgePoint = await KnowledgePointManager.CreateAsync(input.QuestionBankId, input.Name, input.ParentId);
+        await KnowledgePointRepository.InsertAsync(knowledgePoint);
+        return knowledgePoint.Id;
     }
 
     [Authorize(ExamPermissions.KnowledgePoints.Update)]
     public async Task UpdateAsync(Guid id, KnowledgePointUpdateDto input)
     {
-        KnowledgePoint category = await KnowledgePointRepository.GetAsync(id);
-        await KnowledgePointManager.UpdateAsync(category, input.Name, input.ParentId);
-        await KnowledgePointRepository.UpdateAsync(category);
+        KnowledgePoint knowledgePoint = await KnowledgePointRepository.GetAsync(id);
+        await KnowledgePointManager.UpdateAsync(knowledgePoint, input.Name, input.ParentId);
+        await KnowledgePointRepository.UpdateAsync(knowledgePoint);
     }
 
     [Authorize(ExamPermissions.KnowledgePoints.Delete)]

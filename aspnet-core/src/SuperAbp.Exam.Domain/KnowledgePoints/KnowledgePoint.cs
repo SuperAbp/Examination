@@ -32,9 +32,9 @@ public class KnowledgePoint : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     public Guid QuestionBankId { get; protected set; }
 
-    public Guid? ParentId { get; set; }
+    public Guid? ParentId { get; internal set; }
 
-    public string Name { get; set; }
+    public string Name { get; internal set; }
 
     public Guid? TenantId { get; set; }
 }

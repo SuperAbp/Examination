@@ -129,6 +129,7 @@
 
     private List<QuestionBankListDto> questionBanks = [];
     private Guid? selectedQuestionBankId;
+    private Guid? lastAppliedQueryQuestionBankId;
     private IReadOnlyList<KnowledgePointNodeDto> tree = [];
     private List<KnowledgePointRow> visibleRows = [];
     private readonly HashSet<Guid> expandedIds = [];
@@ -170,17 +171,19 @@
             selectedQuestionBankId = QueryQuestionBankId;
         }
 
+        lastAppliedQueryQuestionBankId = QueryQuestionBankId;
         initialized = true;
         await LoadTreeAsync();
     }
 
     protected override async Task OnParametersSetAsync()
     {
-        if (!initialized)
+        if (!initialized || QueryQuestionBankId == lastAppliedQueryQuestionBankId)
         {
             return;
         }
 
+        lastAppliedQueryQuestionBankId = QueryQuestionBankId;
         if (QueryQuestionBankId.HasValue && QueryQuestionBankId != selectedQuestionBankId)
         {
             if (!CanViewQuestionBanks || questionBanks.Any(b => b.Id == QueryQuestionBankId.Value))
