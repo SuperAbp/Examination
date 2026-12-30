@@ -349,12 +349,12 @@ public class InitialDataWorker : AsyncPeriodicBackgroundWorkerBase
         List<QuestionOption> options = [];
         List<QuestionKnowledgePoint> knowledgePoints = [];
         List<KnowledgePoint> knowledgePointList = [];
-        Dictionary<string, KnowledgePoint> knowledgePointMap = new(StringComparer.Ordinal);
 
         foreach (var bank in doc.QuesiontBanks)
         {
             QuestionBank tempBank = await questionBankManager.CreateAsync(bank.Name ?? String.Empty);
             questionBanks.Add(tempBank);
+            Dictionary<string, KnowledgePoint> knowledgePointMap = new(StringComparer.Ordinal);
 
             if (bank.Questions == null) continue;
 
@@ -374,7 +374,7 @@ public class InitialDataWorker : AsyncPeriodicBackgroundWorkerBase
                         {
                             continue;
                         }
-                        KnowledgePoint? knowledgePoint = GetOrCreateKnowledgePoint(knowledgePointPath.Trim(), knowledgePointMap, knowledgePointList, guidGenerator);
+                        KnowledgePoint? knowledgePoint = GetOrCreateKnowledgePoint(tempBank.Id, knowledgePointPath.Trim(), knowledgePointMap, knowledgePointList, guidGenerator);
                         if (knowledgePoint is null)
                         {
                             continue;
@@ -415,6 +415,7 @@ public class InitialDataWorker : AsyncPeriodicBackgroundWorkerBase
     }
 
     private static KnowledgePoint? GetOrCreateKnowledgePoint(
+        Guid questionBankId,
         string knowledgePointPath,
         Dictionary<string, KnowledgePoint> knowledgePointMap,
         List<KnowledgePoint> knowledgePointList,
@@ -433,7 +434,7 @@ public class InitialDataWorker : AsyncPeriodicBackgroundWorkerBase
             key = key.Length == 0 ? trimmedName : key + " > " + trimmedName;
             if (!knowledgePointMap.TryGetValue(key, out knowledgePoint))
             {
-                knowledgePoint = new KnowledgePoint(guidGenerator.Create(), trimmedName, parentId);
+                knowledgePoint = new KnowledgePoint(guidGenerator.Create(), questionBankId, trimmedName, parentId);
                 knowledgePointMap[key] = knowledgePoint;
                 knowledgePointList.Add(knowledgePoint);
             }

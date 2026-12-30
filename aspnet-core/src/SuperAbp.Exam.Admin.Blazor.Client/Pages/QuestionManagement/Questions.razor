@@ -43,12 +43,11 @@
                 </MudSelect>
             </MudItem>
             <MudItem xs="12" sm="6" md="3" lg="2">
-                <MudSelect @bind-Value="filterQuestionBankId"
+                <MudSelect Value="filterQuestionBankId"
+                           ValueChanged="OnQuestionBankFilterChangedAsync"
                            T="Guid?"
                            Label="@L["QuestionBank"]"
                            Clearable="true"
-                           SearchBox="true"
-                           CloseOnSelect="true"
                            Style="width: 100%;">
                     @foreach (var questionBank in questionBanks)
                     {
@@ -60,9 +59,9 @@
                 <MudSelect @bind-Value="filterKnowledgePointId"
                            T="Guid?"
                            Label="@L["KnowledgePoint"]"
+                           Disabled="@(!filterQuestionBankId.HasValue)"
+                           Placeholder="@(filterQuestionBankId.HasValue ? string.Empty : L["PleaseSelectQuestionBankFirst"].Value)"
                            Clearable="true"
-                           SearchBox="true"
-                           CloseOnSelect="true"
                            Style="width: 100%;">
                     @foreach (var knowledgePoint in knowledgePointOptions)
                     {
@@ -169,6 +168,7 @@
     private bool CanUpdate { get; set; }
     private bool CanDelete { get; set; }
     private bool CanImport { get; set; }
+    private bool canViewKnowledgePoints;
 
     private Dictionary<int, string> questionTypes = [];
     private List<QuestionBankListDto> questionBanks = [];
@@ -183,7 +183,7 @@
         CanImport = (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.Questions.Import)).Succeeded;
 
         var canViewQuestionBanks = (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.QuestionBanks.Default)).Succeeded;
-        var canViewKnowledgePoints = (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.KnowledgePoints.Default)).Succeeded;
+        canViewKnowledgePoints = (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.KnowledgePoints.Default)).Succeeded;
 
         questionTypes = await OptionAppService.GetQuestionTypes();
         if (canViewQuestionBanks)
@@ -195,12 +195,28 @@
             });
             questionBanks = banks.Items.ToList();
         }
+    }
 
-        if (canViewKnowledgePoints)
+    private async Task OnQuestionBankFilterChangedAsync(Guid? value)
+    {
+        filterQuestionBankId = value;
+        filterKnowledgePointId = null;
+        await LoadKnowledgePointsAsync(value);
+    }
+
+    private async Task LoadKnowledgePointsAsync(Guid? questionBankId)
+    {
+        if (!canViewKnowledgePoints || !questionBankId.HasValue)
         {
-            var knowledgePoints = await KnowledgePointAppService.GetAllAsync(new GetKnowledgePointsInput());
-            knowledgePointOptions = FlattenKnowledgePoints(knowledgePoints.Items, 0);
+            knowledgePointOptions = [];
+            return;
         }
+
+        var knowledgePoints = await KnowledgePointAppService.GetAllAsync(new GetKnowledgePointsInput
+        {
+            QuestionBankId = questionBankId.Value
+        });
+        knowledgePointOptions = FlattenKnowledgePoints(knowledgePoints.Items, 0);
     }
 
     private async Task<GridData<QuestionListDto>> LoadServerDataAsync(GridState<QuestionListDto> state, CancellationToken cancellationToken)
@@ -252,6 +268,7 @@
         filterQuestionType = null;
         filterQuestionBankId = null;
         filterKnowledgePointId = null;
+        knowledgePointOptions = [];
         gridKey++;
         await SearchAsync();
     }

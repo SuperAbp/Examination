@@ -1,4 +1,5 @@
-﻿using SuperAbp.Exam.QuestionManagement.Questions;
+﻿using SuperAbp.Exam.KnowledgePoints;
+using SuperAbp.Exam.QuestionManagement.Questions;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Volo.Abp.Domain.Services;
@@ -7,11 +8,13 @@ namespace SuperAbp.Exam.QuestionManagement.QuestionBanks;
 
 public class QuestionBankManager(IQuestionBankRepository questionBankRepository,
     IQuestionRepository questionRepository,
-    QuestionManager questionManager) : DomainService
+    QuestionManager questionManager,
+    KnowledgePointManager knowledgePointManager) : DomainService
 {
     protected IQuestionBankRepository QuestionBankRepository { get; } = questionBankRepository;
     protected IQuestionRepository QuestionRepository { get; } = questionRepository;
     protected QuestionManager QuestionManager { get; } = questionManager;
+    protected KnowledgePointManager KnowledgePointManager { get; } = knowledgePointManager;
 
     public virtual async Task<QuestionBank> CreateAsync(string title)
     {
@@ -53,6 +56,7 @@ public class QuestionBankManager(IQuestionBankRepository questionBankRepository,
         {
             await QuestionManager.DeleteAsync(question);
         }
+        await KnowledgePointManager.DeleteByQuestionBankIdAsync(questionBank.Id);
         await QuestionBankRepository.DeleteAsync(questionBank);
     }
 }

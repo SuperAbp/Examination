@@ -106,6 +106,7 @@ namespace SuperAbp.Exam.Admin.QuestionManagement.Questions
         public virtual async Task<QuestionListDto> CreateAsync(QuestionCreateDto input)
         {
             ValidationCorrectCountAsync(input.QuestionType, input.Options.Count(a => a.Right));
+            await questionManager.ValidateKnowledgePointsAsync(input.QuestionBankId, input.KnowledgePointIds);
             Question question = await questionManager.CreateAsync(input.QuestionBankId, QuestionType.FromValue(input.QuestionType), input.Content);
             question.Analysis = input.Analysis;
             question.FixedOrder = input.FixedOrder;
@@ -124,7 +125,9 @@ namespace SuperAbp.Exam.Admin.QuestionManagement.Questions
         {
             Question question = await questionRepository.GetAsync(id);
             ValidationCorrectCountAsync(question.QuestionType.Value, input.Options.Count(a => a.Right));
+            await questionManager.ValidateKnowledgePointsAsync(input.QuestionBankId, input.KnowledgePointIds);
 
+            Guid previousQuestionBankId = question.QuestionBankId;
             await questionManager.SetContentAsync(question, input.Content);
             question.Analysis = input.Analysis;
             question.QuestionBankId = input.QuestionBankId;
@@ -134,6 +137,10 @@ namespace SuperAbp.Exam.Admin.QuestionManagement.Questions
             if (input.KnowledgePointIds is not null)
             {
                 await questionManager.SetKnowledgePointAsync(question, input.KnowledgePointIds);
+            }
+            else if (previousQuestionBankId != input.QuestionBankId)
+            {
+                await questionManager.SetKnowledgePointAsync(question, []);
             }
             CreateOrUpdateAnswer(question, input.Options);
             return ObjectMapper.Map<Question, QuestionListDto>(question);

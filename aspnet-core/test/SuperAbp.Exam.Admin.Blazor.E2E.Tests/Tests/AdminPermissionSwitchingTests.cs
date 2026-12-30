@@ -38,14 +38,15 @@ public class AdminPermissionSwitchingTests
             (await page.Locator("a[href='/question-management/question-banks']").CountAsync()).ShouldBeGreaterThan(0);
             (await page.Locator("a[href='/paper-management/papers']").CountAsync()).ShouldBe(0);
             (await page.Locator("a[href='/exam-management/exams']").CountAsync()).ShouldBe(0);
-            (await page.Locator("a[href='/sys/knowledge-points']").CountAsync()).ShouldBe(0);
+            (await page.Locator("a[href='/question-management/knowledge-points']").CountAsync()).ShouldBe(0);
 
-            // Question Banks list page loads seeded data, but Create button is hidden without QuestionBanks.Create.
+            // Question Banks list page loads seeded data, but Create and Manage Knowledge Points buttons are hidden.
             await page.GotoDomLoadedAsync("/question-management/question-banks");
 
             await page.WaitForHeadingAsync("Question Banks");
             await page.WaitForVisibleTextAsync(_fixture.TestData.QuestionBank1Title);
             (await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "New Question Bank" }).CountAsync()).ShouldBe(0);
+            (await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Manage Knowledge Points" }).CountAsync()).ShouldBe(0);
 
             // Verify ABP application-configuration reports exact granted policies for this test identity.
             var configResponse = await context.APIRequest.GetAsync("/api/abp/application-configuration");
@@ -71,13 +72,13 @@ public class AdminPermissionSwitchingTests
         {
             await page.GotoDomLoadedAsync("/");
 
-            // Only Knowledge Points nav link should be rendered in the menu; Question Banks link is filtered out.
-            await page.WaitForVisibleTextAsync("System");
-            (await page.Locator("a[href='/sys/knowledge-points']").CountAsync()).ShouldBeGreaterThan(0);
+            // Only Knowledge Points nav link should be rendered under Question Management; Question Banks link is filtered out.
+            await page.WaitForVisibleTextAsync("Question Management");
+            (await page.Locator("a[href='/question-management/knowledge-points']").CountAsync()).ShouldBeGreaterThan(0);
             (await page.Locator("a[href='/question-management/question-banks']").CountAsync()).ShouldBe(0);
 
             // Knowledge Points page loads seeded data from SQLite In-Memory.
-            await page.GotoDomLoadedAsync("/sys/knowledge-points");
+            await page.GotoDomLoadedAsync("/question-management/knowledge-points");
 
             await page.WaitForHeadingAsync("Knowledge Points");
             await page.WaitForVisibleTextAsync(_fixture.TestData.KnowledgePoint1Name);

@@ -78,6 +78,39 @@ public class ExamMenuContributorTests
             grantedPermissions: [ExamPermissions.Notifications.Default])).ShouldBeFalse();
     }
 
+    [Fact]
+    public async Task ConfigureMainMenu_KnowledgePoints_Should_Be_Under_QuestionManagement_With_KnowledgePoints_Permission()
+    {
+        var contributor = CreateContributor();
+        var menu = new ApplicationMenu(StandardMenus.Main);
+        menu.AddItem(new ApplicationMenuItem(DefaultMenuNames.Application.Main.Administration, "Administration"));
+
+        await using var provider = BuildServiceProvider(isAuthenticated: true);
+        var context = new MenuConfigurationContext(menu, provider);
+
+        await contributor.ConfigureMenuAsync(context);
+
+        var questionManagementMenu = menu.Items.SingleOrDefault(x => x.Name == ExamMenus.QuestionManagement);
+        questionManagementMenu.ShouldNotBeNull();
+
+        var knowledgePointsItem = questionManagementMenu.Items.SingleOrDefault(x => x.Url == "/question-management/knowledge-points");
+        knowledgePointsItem.ShouldNotBeNull();
+
+        var systemMenu = menu.Items.SingleOrDefault(x => x.Name == ExamMenus.System);
+        systemMenu.ShouldNotBeNull();
+        systemMenu.Items.ShouldNotContain(x => x.Url == "/sys/knowledge-points");
+
+        (await EvaluateStateCheckersAsync(
+            knowledgePointsItem,
+            isAuthenticated: true,
+            grantedPermissions: [ExamPermissions.KnowledgePoints.Default])).ShouldBeTrue();
+
+        (await EvaluateStateCheckersAsync(
+            knowledgePointsItem,
+            isAuthenticated: true,
+            grantedPermissions: [ExamPermissions.QuestionBanks.Default])).ShouldBeFalse();
+    }
+
     private static ExamMenuContributor CreateContributor()
     {
         var configuration = new ConfigurationBuilder()

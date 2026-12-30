@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Diagnostics.CodeAnalysis;
+using Volo.Abp;
 using Volo.Abp.Domain.Entities.Auditing;
 using Volo.Abp.MultiTenancy;
 
@@ -16,15 +17,24 @@ public class KnowledgePoint : FullAuditedAggregateRoot<Guid>, IMultiTenant
     }
 
     [SetsRequiredMembers]
-    public KnowledgePoint(Guid id, string name, Guid? parentId = null)
+    public KnowledgePoint(Guid id, Guid questionBankId, string name, Guid? parentId = null)
         : base(id)
     {
+        if (questionBankId == Guid.Empty)
+        {
+            throw new ArgumentException("QuestionBankId cannot be empty.", nameof(questionBankId));
+        }
+
+        QuestionBankId = questionBankId;
         ParentId = parentId;
-        Name = name;
+        Name = Check.NotNullOrWhiteSpace(name, nameof(name), KnowledgePointConsts.MaxNameLength);
     }
+
+    public Guid QuestionBankId { get; protected set; }
 
     public Guid? ParentId { get; set; }
 
     public string Name { get; set; }
+
     public Guid? TenantId { get; set; }
 }

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
+using SuperAbp.Exam.KnowledgePoints;
 using SuperAbp.Exam.PaperManagement.Papers;
 using SuperAbp.Exam.Permissions;
 using SuperAbp.Exam.QuestionManagement.Questions;
@@ -6,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using static SuperAbp.Exam.Admin.PaperManagement.Papers.PaperCreateOrUpdateDtoBase;
 using static SuperAbp.Exam.Admin.PaperManagement.Papers.PaperCreateOrUpdateDtoBase.PaperSectionDto;
@@ -13,7 +15,11 @@ using static SuperAbp.Exam.Admin.PaperManagement.Papers.PaperCreateOrUpdateDtoBa
 namespace SuperAbp.Exam.Admin.PaperManagement.Papers
 {
     [Authorize(ExamPermissions.Papers.Default)]
-    public class PaperAdminAppService(IPaperRepository paperRepository, PaperManager paperManager, IQuestionRepository questionRepository)
+    public class PaperAdminAppService(
+        IPaperRepository paperRepository,
+        PaperManager paperManager,
+        IQuestionRepository questionRepository,
+        IKnowledgePointRepository knowledgePointRepository)
         : ExamAppService, IPaperAdminAppService
     {
         public virtual async Task<PagedResultDto<PaperListDto>> GetListAsync(GetPapersInput input)
@@ -52,6 +58,7 @@ namespace SuperAbp.Exam.Admin.PaperManagement.Papers
         public virtual async Task<PaperListDto> CreateAsync(PaperCreateDto input)
         {
             PaperType paperType = PaperType.FromValue(input.PaperType);
+            await ValidateRandomRulesAsync(paperType, input.Sections);
             bool manualReview = await CalculateManualReviewAsync(paperType, input.Sections);
             Paper paper = await paperManager.CreateAsync(paperType, input.Name, manualReview);
             paper.Description = input.Description;
@@ -67,6 +74,7 @@ namespace SuperAbp.Exam.Admin.PaperManagement.Papers
         public virtual async Task<PaperListDto> UpdateAsync(Guid id, PaperUpdateDto input)
         {
             Paper paper = await paperRepository.GetAsync(id);
+            await ValidateRandomRulesAsync(paper.PaperType, input.Sections);
             await paperManager.SetNameAsync(paper, input.Name);
             paper.Description = input.Description;
 
@@ -76,6 +84,38 @@ namespace SuperAbp.Exam.Admin.PaperManagement.Papers
 
             await paperRepository.UpdateAsync(paper);
             return ObjectMapper.Map<Paper, PaperListDto>(paper);
+        }
+
+        protected virtual async Task ValidateRandomRulesAsync(PaperType paperType, PaperSectionDto[] sections)
+        {
+            if (paperType != PaperType.Random)
+            {
+                return;
+            }
+
+            List<PaperQuestionRuleDto> rulesWithKnowledgePoint = sections
+                .SelectMany(s => s.PaperQuestionRules)
+                .Where(r => r.KnowledgePointId.HasValue)
+                .ToList();
+            if (rulesWithKnowledgePoint.Count == 0)
+            {
+                return;
+            }
+
+            List<Guid> knowledgePointIds = rulesWithKnowledgePoint
+                .Select(r => r.KnowledgePointId!.Value)
+                .Distinct()
+                .ToList();
+            Dictionary<Guid, Guid> knowledgePointBankMap = (await knowledgePointRepository.GetListAsync(kp => knowledgePointIds.Contains(kp.Id)))
+                .ToDictionary(kp => kp.Id, kp => kp.QuestionBankId);
+
+            foreach (PaperQuestionRuleDto rule in rulesWithKnowledgePoint)
+            {
+                if (!knowledgePointBankMap.TryGetValue(rule.KnowledgePointId!.Value, out Guid bankId) || bankId != rule.QuestionBankId)
+                {
+                    throw new BusinessException(ExamDomainErrorCodes.Papers.KnowledgePointNotInQuestionBank);
+                }
+            }
         }
 
         protected virtual async Task<bool> CalculateManualReviewAsync(PaperType paperType, PaperSectionDto[] sections)

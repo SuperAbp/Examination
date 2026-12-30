@@ -59,9 +59,10 @@ public class ExamTestDataSeedContributor(ICurrentTenant currentTenant,
     private async Task CreateKnowledgePointAsync()
     {
         await knowledgePointRepository.InsertManyAsync([
-            new KnowledgePoint(testData.KnowledgePoint1Id, testData.KnowledgePoint1Name),
-            new KnowledgePoint(testData.KnowledgePoint11Id, testData.KnowledgePoint11Name, testData.KnowledgePoint1Id),
-            new KnowledgePoint(testData.KnowledgePoint2Id, testData.KnowledgePoint2Name)
+            new KnowledgePoint(testData.KnowledgePoint1Id, testData.QuestionBank1Id, testData.KnowledgePoint1Name),
+            new KnowledgePoint(testData.KnowledgePoint11Id, testData.QuestionBank1Id, testData.KnowledgePoint11Name, testData.KnowledgePoint1Id),
+            new KnowledgePoint(testData.KnowledgePoint2Id, testData.QuestionBank1Id, testData.KnowledgePoint2Name),
+            new KnowledgePoint(testData.KnowledgePointBank2Id, testData.QuestionBank2Id, testData.KnowledgePointBank2Name)
         ]);
     }
 

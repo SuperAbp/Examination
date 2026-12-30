@@ -6,6 +6,7 @@
 @inject IQuestionBankAdminAppService QuestionBankAppService
 @inject IAuthorizationService Authorization
 @inject AuthenticationStateProvider AuthenticationStateProvider
+@inject NavigationManager Navigation
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
 
@@ -55,6 +56,16 @@
                 <PropertyColumn Property="x => x.BlankCount" Title="@L["BlankCount"]" />
                 <TemplateColumn Title="@L["Actions"]" Sortable="false">
                     <CellTemplate Context="context">
+                        @if (CanViewKnowledgePoints)
+                        {
+                            <MudTooltip Text="@L["ManageKnowledgePoints"]">
+                                <MudIconButton Icon="@Icons.Material.Filled.AccountTree"
+                                               Size="Size.Small"
+                                               Color="Color.Primary"
+                                               aria-label="@L["ManageKnowledgePoints"]"
+                                               OnClick="() => ManageKnowledgePoints(context.Item)" />
+                            </MudTooltip>
+                        }
                         @if (CanUpdate)
                         {
                             <MudTooltip Text="@L["Edit"]">
@@ -92,6 +103,7 @@
     private bool CanCreate { get; set; }
     private bool CanUpdate { get; set; }
     private bool CanDelete { get; set; }
+    private bool CanViewKnowledgePoints { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
@@ -99,6 +111,12 @@
         CanCreate = (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.QuestionBanks.Create)).Succeeded;
         CanUpdate = (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.QuestionBanks.Update)).Succeeded;
         CanDelete = (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.QuestionBanks.Delete)).Succeeded;
+        CanViewKnowledgePoints = (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.KnowledgePoints.Default)).Succeeded;
+    }
+
+    private void ManageKnowledgePoints(QuestionBankListDto questionBank)
+    {
+        Navigation.NavigateTo($"/question-management/knowledge-points?questionBankId={questionBank.Id}");
     }
 
     private async Task<GridData<QuestionBankListDto>> LoadServerDataAsync(GridState<QuestionBankListDto> state, CancellationToken cancellationToken)

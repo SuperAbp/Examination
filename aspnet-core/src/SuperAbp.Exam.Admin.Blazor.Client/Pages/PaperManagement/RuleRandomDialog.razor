@@ -39,9 +39,9 @@
                        Value="knowledgePointId"
                        ValueChanged="OnKnowledgePointChangedAsync"
                        Label="@L["KnowledgePoint"]"
+                       Disabled="@(!questionBankId.HasValue)"
+                       Placeholder="@(questionBankId.HasValue ? string.Empty : L["PleaseSelectQuestionBankFirst"].Value)"
                        Clearable="true"
-                       SearchBox="true"
-                       CloseOnSelect="true"
                        Style="min-width: 260px;">
                 @foreach (var knowledgePoint in knowledgePointOptions)
                 {
@@ -90,22 +90,33 @@
 
     protected override async Task OnInitializedAsync()
     {
-questionTypes = await OptionAppService.GetQuestionTypes();
+        questionTypes = await OptionAppService.GetQuestionTypes();
         var banks = await QuestionBankAppService.GetListAsync(new GetQuestionBanksInput
         {
             SkipCount = 0,
             MaxResultCount = 100
         });
         questionBanks = banks.Items.ToList();
-
-        var knowledgePoints = await KnowledgePointAppService.GetAllAsync(new GetKnowledgePointsInput());
-        knowledgePointOptions = FlattenKnowledgePoints(knowledgePoints.Items, 0);
     }
 
-    private Task OnBankChangedAsync(Guid? value)
+    private async Task OnBankChangedAsync(Guid? value)
     {
         questionBankId = value;
-        return RefreshAvailableCountAsync();
+        knowledgePointId = null;
+        if (value.HasValue)
+        {
+            var knowledgePoints = await KnowledgePointAppService.GetAllAsync(new GetKnowledgePointsInput
+            {
+                QuestionBankId = value.Value
+            });
+            knowledgePointOptions = FlattenKnowledgePoints(knowledgePoints.Items, 0);
+        }
+        else
+        {
+            knowledgePointOptions = [];
+        }
+
+        await RefreshAvailableCountAsync();
     }
 
     private Task OnTypeChangedAsync(int? value)

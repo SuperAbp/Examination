@@ -45,7 +45,9 @@ public static class PlaywrightPageExtensions
 
     public static async Task SelectDropdownOptionAsync(this IPage page, ILocator scope, string label, string optionText)
     {
-        var trigger = scope.GetByLabel(label, new LocatorGetByLabelOptions { Exact = true });
+        var trigger = scope.GetByLabel(label, new LocatorGetByLabelOptions { Exact = true })
+            .And(page.Locator(":visible"))
+            .First;
         await trigger.WaitForAsync();
         var option = page.GetByText(optionText, new PageGetByTextOptions { Exact = true })
             .And(page.Locator(":visible"))

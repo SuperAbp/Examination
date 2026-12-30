@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using SuperAbp.Exam.KnowledgePoints;
 using SuperAbp.Exam.QuestionManagement.QuestionKnowledgePoints;
 using SuperAbp.Exam.QuestionManagement.Questions;
 using SuperAbp.Exam.QuestionManagement.Questions.QuestionOptions;
@@ -15,6 +16,7 @@ public class QuestionBankContentVersionEventHandler(
     : ILocalEventHandler<EntityChangedEventData<Question>>,
       ILocalEventHandler<EntityChangedEventData<QuestionOption>>,
       ILocalEventHandler<EntityChangedEventData<QuestionKnowledgePoint>>,
+      ILocalEventHandler<EntityChangedEventData<KnowledgePoint>>,
       ILocalEventHandler<QuestionBankContentChangedEvent>,
       ITransientDependency
 {
@@ -45,6 +47,11 @@ public class QuestionBankContentVersionEventHandler(
         {
             await IncrementAsync(question.QuestionBankId);
         }
+    }
+
+    public async Task HandleEventAsync(EntityChangedEventData<KnowledgePoint> eventData)
+    {
+        await IncrementAsync(eventData.Entity.QuestionBankId);
     }
 
     public async Task HandleEventAsync(QuestionBankContentChangedEvent eventData)

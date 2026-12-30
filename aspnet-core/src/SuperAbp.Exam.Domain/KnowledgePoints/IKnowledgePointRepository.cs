@@ -22,8 +22,19 @@ public interface IKnowledgePointRepository : IRepository<KnowledgePoint, Guid>
     /// <summary>
     /// 列表
     /// </summary>
+    /// <param name="questionBankId">题库Id</param>
     /// <param name="name">名称</param>
     /// <param name="cancellationToken"></param>
     /// <returns></returns>
-    Task<List<KnowledgePoint>> GetListAsync(string? name = null, CancellationToken cancellationToken = default);
+    Task<List<KnowledgePoint>> GetListAsync(Guid? questionBankId = null, string? name = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 同题库同父节点下是否存在同名知识点
+    /// </summary>
+    Task<bool> NameExistsAsync(Guid questionBankId, Guid? parentId, string name, Guid? excludeId = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 是否存在子知识点
+    /// </summary>
+    Task<bool> HasChildrenAsync(Guid parentId, CancellationToken cancellationToken = default);
 }

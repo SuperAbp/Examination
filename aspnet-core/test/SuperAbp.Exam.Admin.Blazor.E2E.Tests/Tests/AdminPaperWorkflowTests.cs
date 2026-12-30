@@ -340,7 +340,7 @@ public class AdminPaperWorkflowTests
             var bank2 = await questionBankManager.CreateAsync(bank2Title);
             await questionBankRepository.InsertManyAsync([bank1, bank2], autoSave: true);
 
-            var knowledgePoint = new KnowledgePoint(Guid.NewGuid(), knowledgePointName);
+            var knowledgePoint = new KnowledgePoint(Guid.NewGuid(), bank1.Id, knowledgePointName);
             await knowledgePointRepository.InsertAsync(knowledgePoint, autoSave: true);
 
             for (var i = 1; i <= 2; i++)

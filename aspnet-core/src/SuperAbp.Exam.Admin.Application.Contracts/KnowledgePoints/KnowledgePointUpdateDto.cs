@@ -1,5 +1,10 @@
-﻿namespace SuperAbp.Exam.Admin.KnowledgePoints;
+﻿using System;
 
-public class KnowledgePointUpdateDto : GetKnowledgePointForEditorOutput
+namespace SuperAbp.Exam.Admin.KnowledgePoints;
+
+public class KnowledgePointUpdateDto
 {
+    public Guid? ParentId { get; set; }
+
+    public required string Name { get; set; }
 }

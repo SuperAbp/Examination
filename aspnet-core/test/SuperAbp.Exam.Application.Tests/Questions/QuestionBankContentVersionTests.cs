@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using Shouldly;
+using SuperAbp.Exam.Admin.KnowledgePoints;
 using SuperAbp.Exam.Admin.QuestionManagement.QuestionBanks;
 using SuperAbp.Exam.Admin.QuestionManagement.Questions;
 using SuperAbp.Exam.QuestionManagement.QuestionBanks;
@@ -21,6 +22,7 @@ public abstract class QuestionBankContentVersionTests<TStartupModule> : ExamAppl
     private readonly IQuestionBankAppService _questionBankAppService;
     private readonly IQuestionBankAdminAppService _questionBankAdminAppService;
     private readonly IQuestionAdminAppService _questionAdminAppService;
+    private readonly IKnowledgePointAdminAppService _knowledgePointAdminAppService;
     private readonly IQuestionBankRepository _questionBankRepository;
 
     protected QuestionBankContentVersionTests()
@@ -29,6 +31,7 @@ public abstract class QuestionBankContentVersionTests<TStartupModule> : ExamAppl
         _questionBankAppService = GetRequiredService<IQuestionBankAppService>();
         _questionBankAdminAppService = GetRequiredService<IQuestionBankAdminAppService>();
         _questionAdminAppService = GetRequiredService<IQuestionAdminAppService>();
+        _knowledgePointAdminAppService = GetRequiredService<IKnowledgePointAdminAppService>();
         _questionBankRepository = GetRequiredService<IQuestionBankRepository>();
     }
 
@@ -158,5 +161,34 @@ public abstract class QuestionBankContentVersionTests<TStartupModule> : ExamAppl
 
         long after = (await _questionBankRepository.GetAsync(_testData.QuestionBank1Id)).ContentVersion;
         after.ShouldBeGreaterThan(before);
+    }
+
+    [Fact]
+    public async Task Should_Increment_ContentVersion_On_KnowledgePoint_Create_Update_And_Delete()
+    {
+        long bank1V0 = (await _questionBankRepository.GetAsync(_testData.QuestionBank1Id)).ContentVersion;
+        long bank2Before = (await _questionBankRepository.GetAsync(_testData.QuestionBank2Id)).ContentVersion;
+
+        Guid kpId = await _knowledgePointAdminAppService.CreateAsync(new KnowledgePointCreateDto
+        {
+            QuestionBankId = _testData.QuestionBank1Id,
+            Name = "Versioned KP " + Guid.NewGuid()
+        });
+        long bank1V1 = (await _questionBankRepository.GetAsync(_testData.QuestionBank1Id)).ContentVersion;
+        bank1V1.ShouldBeGreaterThan(bank1V0);
+
+        await _knowledgePointAdminAppService.UpdateAsync(kpId, new KnowledgePointUpdateDto
+        {
+            Name = "Versioned KP Renamed " + Guid.NewGuid()
+        });
+        long bank1V2 = (await _questionBankRepository.GetAsync(_testData.QuestionBank1Id)).ContentVersion;
+        bank1V2.ShouldBeGreaterThan(bank1V1);
+
+        await _knowledgePointAdminAppService.DeleteAsync(kpId);
+        long bank1V3 = (await _questionBankRepository.GetAsync(_testData.QuestionBank1Id)).ContentVersion;
+        bank1V3.ShouldBeGreaterThan(bank1V2);
+
+        long bank2After = (await _questionBankRepository.GetAsync(_testData.QuestionBank2Id)).ContentVersion;
+        bank2After.ShouldBe(bank2Before);
     }
 }

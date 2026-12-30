@@ -7,6 +7,15 @@ public static class ExamDomainErrorCodes
         public const string ContentAlreadyExists = "Exam:Question:0001";
         public const string CorrectCountError = "Exam:Question:0002";
         public const string InsufficientQuantity = "Exam:Question:0003";
+        public const string KnowledgePointNotInQuestionBank = "Exam:Question:0004";
+    }
+
+    public static class KnowledgePoints
+    {
+        public const string NameAlreadyExists = "Exam:KnowledgePoint:0001";
+        public const string ParentNotInSameQuestionBank = "Exam:KnowledgePoint:0002";
+        public const string CircularReference = "Exam:KnowledgePoint:0003";
+        public const string HasChildrenCannotDelete = "Exam:KnowledgePoint:0004";
     }
 
     public static class QuestionBanks
@@ -24,6 +33,7 @@ public static class ExamDomainErrorCodes
         public const string NameAlreadyExists = "Exam:Paper:0001";
         public const string SectionOrderAlreadyExist = "Exam:Paper:0002";
         public const string PaperUsedByExam = "Exam:Paper:0003";
+        public const string KnowledgePointNotInQuestionBank = "Exam:Paper:0004";
     }
 
     public static class PaperSections

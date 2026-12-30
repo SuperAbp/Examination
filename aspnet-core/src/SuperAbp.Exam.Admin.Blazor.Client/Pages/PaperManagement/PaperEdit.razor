@@ -313,7 +313,9 @@ else if (isAuthorized)
 
     private Dictionary<int, string> questionTypes = [];
     private List<QuestionBankListDto> questionBanks = [];
-    private List<KnowledgePointOption> knowledgePointOptions = [];
+    private readonly Dictionary<Guid, string> knowledgePointNames = [];
+    private readonly HashSet<Guid> loadedKnowledgePointBankIds = [];
+    private bool canViewKnowledgePoints;
 
     private bool IsEditMode => PaperId.HasValue;
 
@@ -351,11 +353,7 @@ else if (isAuthorized)
                 questionBanks = banks.Items.ToList();
             }
 
-            if ((await Authorization.AuthorizeAsync(authState.User, ExamPermissions.KnowledgePoints.Default)).Succeeded)
-            {
-                var knowledgePoints = await KnowledgePointAppService.GetAllAsync(new GetKnowledgePointsInput());
-                knowledgePointOptions = FlattenKnowledgePoints(knowledgePoints.Items, 0);
-            }
+            canViewKnowledgePoints = (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.KnowledgePoints.Default)).Succeeded;
 
             if (IsEditMode)
             {
@@ -364,6 +362,19 @@ else if (isAuthorized)
                 name = editor.Name;
                 description = editor.Description;
                 sections.AddRange(editor.Sections.Select(ToSectionModel));
+
+                if (!IsFixed && canViewKnowledgePoints)
+                {
+                    var bankIds = sections
+                        .SelectMany(s => s.Rules)
+                        .Where(r => r.KnowledgePointId.HasValue)
+                        .Select(r => r.QuestionBankId)
+                        .Distinct();
+                    foreach (var bankId in bankIds)
+                    {
+                        await EnsureKnowledgePointsLoadedAsync(bankId);
+                    }
+                }
 
                 if (IsFixed && (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.Questions.Default)).Succeeded)
                 {
@@ -541,6 +552,11 @@ else if (isAuthorized)
 
         if (result is { Canceled: false, Data: RuleRandomDialog.RuleRequest request })
         {
+            if (request.KnowledgePointId.HasValue)
+            {
+                await EnsureKnowledgePointsLoadedAsync(request.QuestionBankId);
+            }
+
             var section = sections[sectionIndex];
             var existing = section.Rules.FirstOrDefault(r =>
                 r.QuestionBankId == request.QuestionBankId
@@ -618,7 +634,33 @@ else if (isAuthorized)
 
     private string GetKnowledgePointName(Guid knowledgePointId)
     {
-        return knowledgePointOptions.FirstOrDefault(k => k.Id == knowledgePointId)?.Label.Trim() ?? string.Empty;
+        return knowledgePointNames.TryGetValue(knowledgePointId, out var name) ? name : string.Empty;
+    }
+
+    private async Task EnsureKnowledgePointsLoadedAsync(Guid questionBankId)
+    {
+        if (!canViewKnowledgePoints || !loadedKnowledgePointBankIds.Add(questionBankId))
+        {
+            return;
+        }
+
+        var knowledgePoints = await KnowledgePointAppService.GetAllAsync(new GetKnowledgePointsInput
+        {
+            QuestionBankId = questionBankId
+        });
+        RegisterKnowledgePointNames(knowledgePoints.Items);
+    }
+
+    private void RegisterKnowledgePointNames(IEnumerable<KnowledgePointNodeDto> nodes)
+    {
+        foreach (var node in nodes)
+        {
+            knowledgePointNames[node.Id] = node.Name;
+            if (node.Children is { Count: > 0 })
+            {
+                RegisterKnowledgePointNames(node.Children);
+            }
+        }
     }
 
     private async Task SaveAsync()
@@ -754,24 +796,6 @@ else if (isAuthorized)
         Navigation.NavigateTo("/paper-management/papers");
         return Task.CompletedTask;
     }
-
-    private List<KnowledgePointOption> FlattenKnowledgePoints(IEnumerable<KnowledgePointNodeDto> nodes, int level)
-    {
-        var result = new List<KnowledgePointOption>();
-        foreach (var node in nodes)
-        {
-            var label = string.Concat(Enumerable.Repeat("　", level)) + node.Name;
-            result.Add(new KnowledgePointOption(node.Id, label));
-            if (node.Children is { Count: > 0 })
-            {
-                result.AddRange(FlattenKnowledgePoints(node.Children, level + 1));
-            }
-        }
-
-        return result;
-    }
-
-    private sealed record KnowledgePointOption(Guid Id, string Label);
 
     private sealed class PaperSectionEditModel
     {

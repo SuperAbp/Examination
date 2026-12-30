@@ -633,11 +633,16 @@ namespace SuperAbp.Exam.Migrations
                     b.Property<Guid?>("ParentId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("QuestionBankId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("TenantId");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("QuestionBankId", "ParentId");
 
                     b.ToTable("AppKnowledgePoints", (string)null);
                 });

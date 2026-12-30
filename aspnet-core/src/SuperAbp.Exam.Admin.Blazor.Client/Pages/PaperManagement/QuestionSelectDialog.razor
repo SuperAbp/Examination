@@ -36,12 +36,11 @@
                                 <MudSelectItem Value="@((int?)questionType.Key)">@L[$"QuestionType:{questionType.Key}"]</MudSelectItem>
                             }
                         </MudSelect>
-                        <MudSelect @bind-Value="filterQuestionBankId"
+                        <MudSelect Value="filterQuestionBankId"
+                                   ValueChanged="OnQuestionBankFilterChangedAsync"
                                    T="Guid?"
                                    Label="@L["QuestionBank"]"
                                    Clearable="true"
-                                   SearchBox="true"
-                                   CloseOnSelect="true"
                                    Style="min-width: 180px;">
                             @foreach (var questionBank in questionBanks)
                             {
@@ -51,9 +50,9 @@
                         <MudSelect @bind-Value="filterKnowledgePointId"
                                    T="Guid?"
                                    Label="@L["KnowledgePoint"]"
+                                   Disabled="@(!filterQuestionBankId.HasValue)"
+                                   Placeholder="@(filterQuestionBankId.HasValue ? string.Empty : L["PleaseSelectQuestionBankFirst"].Value)"
                                    Clearable="true"
-                                   SearchBox="true"
-                                   CloseOnSelect="true"
                                    Style="min-width: 180px;">
                             @foreach (var knowledgePoint in knowledgePointOptions)
                             {
@@ -299,9 +298,24 @@
             MaxResultCount = 100
         });
         questionBanks = banks.Items.ToList();
+    }
 
-        var knowledgePoints = await KnowledgePointAppService.GetAllAsync(new GetKnowledgePointsInput());
-        knowledgePointOptions = FlattenKnowledgePoints(knowledgePoints.Items, 0);
+    private async Task OnQuestionBankFilterChangedAsync(Guid? value)
+    {
+        filterQuestionBankId = value;
+        filterKnowledgePointId = null;
+        if (value.HasValue)
+        {
+            var knowledgePoints = await KnowledgePointAppService.GetAllAsync(new GetKnowledgePointsInput
+            {
+                QuestionBankId = value.Value
+            });
+            knowledgePointOptions = FlattenKnowledgePoints(knowledgePoints.Items, 0);
+        }
+        else
+        {
+            knowledgePointOptions = [];
+        }
     }
 
     private async Task<GridData<QuestionListDto>> LoadServerDataAsync(GridState<QuestionListDto> state, CancellationToken cancellationToken)
@@ -493,6 +507,7 @@
         filterQuestionType = null;
         filterQuestionBankId = null;
         filterKnowledgePointId = null;
+        knowledgePointOptions = [];
         await SearchAsync();
     }
 
