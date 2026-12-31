@@ -4,6 +4,7 @@ export interface GetQuestionsInput {
   content?: string;
   questionType?: number;
   isFavorite: boolean;
+  isMistake?: boolean;
   questionId?: string;
   questionBankId?: string;
   knowledgePointId?: string;

@@ -23,6 +23,8 @@ export class QuestionBanksDetailComponent implements OnInit {
   questionTypes: number[] = [];
   knowledgePoints: QuestionBankKnowledgePointNodeDto[] = [];
   expandedKnowledgePointIds = new Set<string>();
+  favoriteCount = 0;
+  mistakeCount = 0;
   cacheStatus: QuestionBankCacheStatus = { downloaded: false, hasUpdate: false };
   downloading = false;
   loadError = '';
@@ -52,12 +54,17 @@ export class QuestionBanksDetailComponent implements OnInit {
 
   async ngOnInit(): Promise<void> {
     try {
-      const [{ detail, questionTypes }, knowledgePoints] = await Promise.all([
-        this.practiceData.getQuestionBankDetail(this.id),
-        this.practiceData.getQuestionBankKnowledgePoints(this.id),
-      ]);
+      const [{ detail, questionTypes }, knowledgePoints, favoriteCount, mistakeCount] =
+        await Promise.all([
+          this.practiceData.getQuestionBankDetail(this.id),
+          this.practiceData.getQuestionBankKnowledgePoints(this.id),
+          this.practiceData.getFavoriteCount(this.id).catch(() => 0),
+          this.practiceData.getMistakeCount(this.id).catch(() => 0),
+        ]);
       this.questionBank = detail;
       this.questionTypes = questionTypes;
+      this.favoriteCount = favoriteCount;
+      this.mistakeCount = mistakeCount;
       this.setKnowledgePoints(knowledgePoints);
       await this.refreshCacheStatus();
     } catch (err) {
@@ -150,5 +157,19 @@ export class QuestionBanksDetailComponent implements OnInit {
         knowledgePointName: node.name,
       },
     });
+  }
+
+  openBankFavorites(): void {
+    if (this.favoriteCount <= 0) {
+      return;
+    }
+    this.router.navigate([`/question-banks/${this.id}/favorites`]);
+  }
+
+  openBankMistakes(): void {
+    if (this.mistakeCount <= 0) {
+      return;
+    }
+    this.router.navigate([`/question-banks/${this.id}/mistakes`]);
   }
 }

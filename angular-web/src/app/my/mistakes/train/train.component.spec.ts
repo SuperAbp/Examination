@@ -14,14 +14,14 @@ describe('MistakesTrainComponent', () => {
   function setup(queryParams: Record<string, string>) {
     TestBed.resetTestingModule();
     practiceDataSpy = jasmine.createSpyObj<PracticeDataService>('PracticeDataService', [
-      'getMistakesList',
+      'getQuestionIds',
       'getTrainings',
       'getQuestionDetail',
       'isFavorite',
       'getTrainingPosition',
       'saveTrainingPosition',
     ]);
-    routerSpy = jasmine.createSpyObj<Router>('Router', ['navigate']);
+    routerSpy = jasmine.createSpyObj<Router>('Router', ['navigate', 'navigateByUrl']);
 
     const localizationStub = {
       instant: (key: string) => key,
@@ -30,10 +30,7 @@ describe('MistakesTrainComponent', () => {
       languageChange$: of('zh-Hans'),
     };
 
-    practiceDataSpy.getMistakesList.and.resolveTo({
-      items: [{ questionId: 'q-1' } as any],
-      totalCount: 1,
-    });
+    practiceDataSpy.getQuestionIds.and.resolveTo(['q-1']);
     practiceDataSpy.getTrainings.and.resolveTo({ items: [] });
     practiceDataSpy.getQuestionDetail.and.resolveTo({
       id: 'q-1',
@@ -67,22 +64,28 @@ describe('MistakesTrainComponent', () => {
     return { fixture, component: fixture.componentInstance };
   }
 
-  it('sets mistake:all positionKey only for full mistakes list and omits it for single question or filtered lists', async () => {
+  it('never sets positionKey for mistakes entries and forwards bank/knowledgePoint filters to getQuestionIds', async () => {
     const full = setup({});
     await full.component.ngOnInit();
-    expect(full.component.trainConfig.positionKey).toBe('mistake:all');
+    expect(full.component.trainConfig.positionKey).toBeUndefined();
 
-    const single = setup({ questionId: 'q-1' });
-    await single.component.ngOnInit();
-    expect(single.component.trainConfig.positionKey).toBeUndefined();
+    const byKp = setup({
+      questionBankId: 'bank-1',
+      knowledgePointId: 'kp-1',
+      knowledgePointName: '线性表',
+      returnUrl: '/question-banks/bank-1/mistakes',
+    });
+    await byKp.component.ngOnInit();
+    expect(byKp.component.trainConfig.positionKey).toBeUndefined();
+    expect(byKp.component.trainConfig.title).toContain('线性表');
+    const lastInput = practiceDataSpy.getQuestionIds.calls.mostRecent().args[0];
+    expect(lastInput.isFavorite).toBeFalse();
+    expect(lastInput.isMistake).toBeTrue();
+    expect(lastInput.questionBankId).toBe('bank-1');
+    expect(lastInput.knowledgePointId).toBe('kp-1');
 
-    const byType = setup({ type: '0' });
-    await byType.component.ngOnInit();
-    expect(byType.component.trainConfig.positionKey).toBeUndefined();
-
-    const byContent = setup({ questionContent: '链表' });
-    await byContent.component.ngOnInit();
-    expect(byContent.component.trainConfig.positionKey).toBeUndefined();
+    byKp.component.goBack();
+    expect(routerSpy.navigateByUrl).toHaveBeenCalledWith('/question-banks/bank-1/mistakes');
   });
 
   it('ignores URL mode queryParam and does not write mode back to URL when switching mode in <app-train>', async () => {
@@ -94,7 +97,7 @@ describe('MistakesTrainComponent', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    practiceDataSpy.getMistakesList.calls.reset();
+    practiceDataSpy.getQuestionIds.calls.reset();
     practiceDataSpy.getTrainings.calls.reset();
 
     const host = fixture.nativeElement as HTMLElement;
@@ -112,13 +115,13 @@ describe('MistakesTrainComponent', () => {
 
     expect(routerSpy.navigate).not.toHaveBeenCalled();
     expect(memorizeBtn!.classList.contains('btn-primary')).toBeTrue();
-    expect(practiceDataSpy.getMistakesList).not.toHaveBeenCalled();
+    expect(practiceDataSpy.getQuestionIds).not.toHaveBeenCalled();
     expect(practiceDataSpy.getTrainings).not.toHaveBeenCalled();
   });
 
   it('renders empty state when mistakes list is empty', async () => {
     const { fixture, component } = setup({});
-    practiceDataSpy.getMistakesList.and.resolveTo({ items: [], totalCount: 0 });
+    practiceDataSpy.getQuestionIds.and.resolveTo([]);
 
     await component.ngOnInit();
     fixture.detectChanges();

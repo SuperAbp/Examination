@@ -156,3 +156,51 @@ export function findKnowledgePointName(
   }
   return undefined;
 }
+
+export function buildPrunedKnowledgePointTree(
+  records: OfflineKnowledgePointRecord[],
+  questions: QuestionDetailDto[],
+): QuestionBankKnowledgePointNodeDto[] {
+  const fullTree = buildKnowledgePointTree(records, questions, new Set<string>());
+  const prune = (
+    nodes: QuestionBankKnowledgePointNodeDto[],
+  ): QuestionBankKnowledgePointNodeDto[] =>
+    nodes
+      .filter(node => node.questionCount > 0)
+      .map(node => ({
+        ...node,
+        children: prune(node.children ?? []),
+      }));
+  return prune(fullTree);
+}
+
+export interface KnowledgePointSelectOption {
+  id: string;
+  name: string;
+  label: string;
+  depth: number;
+  questionCount: number;
+}
+
+export function flattenKnowledgePointSelectOptions(
+  nodes: QuestionBankKnowledgePointNodeDto[],
+): KnowledgePointSelectOption[] {
+  const result: KnowledgePointSelectOption[] = [];
+  const visit = (items: QuestionBankKnowledgePointNodeDto[], depth: number) => {
+    for (const item of items) {
+      const prefix = depth > 0 ? `${'　'.repeat(depth)}└ ` : '';
+      result.push({
+        id: item.id,
+        name: item.name,
+        label: `${prefix}${item.name} (${item.questionCount})`,
+        depth,
+        questionCount: item.questionCount,
+      });
+      if (item.children?.length) {
+        visit(item.children, depth + 1);
+      }
+    }
+  };
+  visit(nodes, 0);
+  return result;
+}

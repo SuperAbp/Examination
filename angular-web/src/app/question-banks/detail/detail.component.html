@@ -87,6 +87,28 @@
         </div>
       </div>
     }
+
+    <div class="section">
+      <h2>本库收藏与错题</h2>
+      <div class="d-flex flex-wrap gap-2">
+        <button
+          type="button"
+          class="btn btn-outline-primary"
+          [disabled]="favoriteCount === 0"
+          (click)="openBankFavorites()"
+        >
+          本库收藏（{{ favoriteCount }} 题）
+        </button>
+        <button
+          type="button"
+          class="btn btn-outline-danger"
+          [disabled]="mistakeCount === 0"
+          (click)="openBankMistakes()"
+        >
+          本库错题（{{ mistakeCount }} 题）
+        </button>
+      </div>
+    </div>
   </div>
 
   <ng-template #kpNodeTemplate let-nodes let-depth="depth">

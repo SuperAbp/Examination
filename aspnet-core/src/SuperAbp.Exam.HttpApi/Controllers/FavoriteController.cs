@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using SuperAbp.Exam.Favorites;
+using SuperAbp.Exam.QuestionManagement.QuestionBanks;
 using Volo.Abp.Application.Dtos;
 
 namespace SuperAbp.Exam.Controllers;
@@ -29,9 +30,27 @@ public class FavoriteController(IFavoriteAppService favoriteAppService) : ExamCo
     /// </summary>
     /// <returns>结果</returns>
     [HttpGet("count")]
-    public async Task<long> GetCountAsync()
+    public async Task<long> GetCountAsync(Guid? questionBankId = null)
     {
-        return await favoriteAppService.GetCountAsync();
+        return await favoriteAppService.GetCountAsync(questionBankId);
+    }
+
+    /// <summary>
+    /// 包含收藏题目的题库列表
+    /// </summary>
+    [HttpGet("question-banks")]
+    public async Task<ListResultDto<PracticeQuestionBankSummaryDto>> GetQuestionBanksAsync()
+    {
+        return await favoriteAppService.GetQuestionBanksAsync();
+    }
+
+    /// <summary>
+    /// 指定题库下存在收藏题目的知识点树
+    /// </summary>
+    [HttpGet("knowledge-points")]
+    public async Task<ListResultDto<QuestionBankKnowledgePointNodeDto>> GetKnowledgePointsAsync(Guid questionBankId)
+    {
+        return await favoriteAppService.GetKnowledgePointsAsync(questionBankId);
     }
 
     /// <summary>

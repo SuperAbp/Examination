@@ -1,0 +1,261 @@
+<div class="card">
+  <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div class="d-flex align-items-center gap-2">
+      @if (isBankScopedRoute) {
+        <button
+          type="button"
+          class="btn btn-link p-0 text-body"
+          aria-label="返回题库"
+          (click)="goBackToBank()"
+        >
+          <i class="fa-solid fa-arrow-left"></i>
+        </button>
+      }
+      <h5 class="mb-0">
+        @if (isBankScopedRoute && bankTitle) {
+          {{ bankTitle }} · {{ titleLocalizationKey | abpLocalization }}
+        } @else {
+          {{ titleLocalizationKey | abpLocalization }}
+        }
+      </h5>
+    </div>
+
+    @if (!(isOffline$ | async)) {
+      <button
+        type="button"
+        class="btn btn-outline-primary btn-sm"
+        [disabled]="syncingCache"
+        (click)="syncOfflineCache()"
+      >
+        <i
+          class="fa me-1"
+          [class.fa-download]="!syncingCache"
+          [class.fa-spinner]="syncingCache"
+          [class.fa-spin]="syncingCache"
+        ></i>
+        {{ syncingCache ? '同步中...' : '同步离线缓存' }}
+      </button>
+    }
+  </div>
+
+  <div class="card-body">
+    @if (!isBankScopedRoute && questionBanks.length > 0) {
+      <div class="bank-switcher mb-3 d-flex flex-wrap gap-2">
+        <button
+          type="button"
+          class="btn btn-sm"
+          [class.btn-primary]="!selectedQuestionBankId"
+          [class.btn-outline-secondary]="selectedQuestionBankId"
+          (click)="selectQuestionBank(undefined)"
+        >
+          全部 ({{ totalAllCount }})
+        </button>
+        @for (bank of questionBanks; track bank.id) {
+          <button
+            type="button"
+            class="btn btn-sm"
+            [class.btn-primary]="selectedQuestionBankId === bank.id"
+            [class.btn-outline-secondary]="selectedQuestionBankId !== bank.id"
+            (click)="selectQuestionBank(bank.id)"
+          >
+            {{ bank.title }} ({{ bank.questionCount }})
+          </button>
+        }
+      </div>
+    }
+
+    @if (selectedQuestionBankId && knowledgePoints.length > 0) {
+      <div class="kp-section mb-3">
+        <h6 class="kp-section-title mb-2">按知识点练习</h6>
+        <div class="kp-tree">
+          <ng-container
+            [ngTemplateOutlet]="kpNodeTemplate"
+            [ngTemplateOutletContext]="{ $implicit: knowledgePoints, depth: 0 }"
+          ></ng-container>
+        </div>
+      </div>
+    }
+
+    <form (ngSubmit)="search()" class="mb-3">
+      <div class="row g-2 align-items-center">
+        <div class="col-md-3">
+          <input
+            type="text"
+            class="form-control"
+            [(ngModel)]="filters.questionContent"
+            name="questionContent"
+            [placeholder]="
+              '::Placeholder' | abpLocalization: ('::QuestionContent' | abpLocalization)
+            "
+          />
+        </div>
+        <div class="col-md-2">
+          <ng-select
+            [placeholder]="
+              '::ChoosePlaceholder' | abpLocalization: ('::QuestionType' | abpLocalization)
+            "
+            [(ngModel)]="filters.questionType"
+            [items]="questionTypes"
+            bindLabel="label"
+            bindValue="value"
+            name="questionType"
+          >
+          </ng-select>
+        </div>
+        @if (selectedQuestionBankId && knowledgePointOptions.length > 0) {
+          <div class="col-md-3">
+            <ng-select
+              placeholder="选择知识点"
+              [(ngModel)]="filters.knowledgePointId"
+              [items]="knowledgePointOptions"
+              bindLabel="label"
+              bindValue="id"
+              name="knowledgePointId"
+            >
+            </ng-select>
+          </div>
+        }
+        <div class="col">
+          <button type="submit" class="btn btn-primary me-2">
+            <i class="fa fa-search"></i> {{ '::Search' | abpLocalization }}
+          </button>
+          <button type="button" class="btn btn-secondary me-2" (click)="clearFilters()">
+            <i class="fa fa-times"></i> {{ '::Clear' | abpLocalization }}
+          </button>
+          <button type="button" class="btn btn-primary" (click)="startTraining()">
+            {{ '::StartTraining' | abpLocalization }}
+          </button>
+        </div>
+      </div>
+    </form>
+
+    <ngx-datatable [rows]="rows.items" [count]="rows.totalCount" [list]="list" default>
+      @if (!selectedQuestionBankId) {
+        <ngx-datatable-column
+          name="题库"
+          prop="questionBankTitle"
+          [width]="160"
+          [canAutoResize]="false"
+          [sortable]="false"
+        ></ngx-datatable-column>
+      }
+      <ngx-datatable-column
+        [name]="'::QuestionContent' | abpLocalization"
+        prop="questionContent"
+      ></ngx-datatable-column>
+      <ngx-datatable-column
+        name="知识点"
+        [width]="200"
+        [canAutoResize]="false"
+        [sortable]="false"
+      >
+        <ng-template ngx-datatable-cell-template let-row="row">
+          @if (row.knowledgePoints?.length) {
+            <div class="d-flex flex-wrap gap-1">
+              @for (kp of row.knowledgePoints; track kp) {
+                <span class="badge bg-light text-dark border">{{ kp }}</span>
+              }
+            </div>
+          } @else {
+            <span class="text-muted">-</span>
+          }
+        </ng-template>
+      </ngx-datatable-column>
+      <ngx-datatable-column
+        [name]="'::QuestionType' | abpLocalization"
+        [width]="80"
+        [canAutoResize]="false"
+        prop="questionType"
+      >
+        <ng-template ngx-datatable-cell-template let-row="row">
+          {{ '::QuestionType:' + row.questionType | abpLocalization }}
+        </ng-template>
+      </ngx-datatable-column>
+      @if (mode === 'mistakes') {
+        <ngx-datatable-column
+          [name]="'::ErrorCount' | abpLocalization"
+          prop="errorCount"
+          [width]="80"
+          [canAutoResize]="false"
+        ></ngx-datatable-column>
+      }
+      <ngx-datatable-column
+        [name]="'::CreationTime' | abpLocalization"
+        [width]="150"
+        [canAutoResize]="false"
+        prop="creationTime"
+      >
+        <ng-template ngx-datatable-cell-template let-row="row">
+          {{ row.creationTime | date: 'short' }}
+        </ng-template>
+      </ngx-datatable-column>
+      <ngx-datatable-column
+        [name]="'Exam::Actions' | abpLocalization"
+        [width]="120"
+        [canAutoResize]="false"
+        [sortable]="false"
+      >
+        <ng-template ngx-datatable-cell-template let-row="row">
+          <button
+            type="button"
+            class="btn btn-primary btn-sm"
+            (click)="startTraining(row.questionId)"
+          >
+            {{ '::StartTraining' | abpLocalization }}
+          </button>
+        </ng-template>
+      </ngx-datatable-column>
+    </ngx-datatable>
+  </div>
+</div>
+
+<ng-template #kpNodeTemplate let-nodes let-depth="depth">
+  @for (node of nodes; track node.id) {
+    <div class="kp-node-row" [style.padding-left.px]="depth * 20">
+      <div class="kp-node-main">
+        @if (node.children?.length > 0) {
+          <button
+            type="button"
+            class="kp-toggle-btn"
+            [attr.aria-label]="isKnowledgePointExpanded(node.id) ? '折叠子节点' : '展开子节点'"
+            (click)="toggleKnowledgePoint(node.id)"
+          >
+            <i
+              class="fa-solid"
+              [class.fa-chevron-down]="isKnowledgePointExpanded(node.id)"
+              [class.fa-chevron-right]="!isKnowledgePointExpanded(node.id)"
+            ></i>
+          </button>
+        } @else {
+          <span class="kp-toggle-spacer"></span>
+        }
+
+        <button
+          type="button"
+          class="kp-name-btn"
+          (click)="startByKnowledgePoint(node)"
+        >
+          {{ node.name }}
+        </button>
+      </div>
+
+      <div class="kp-node-actions">
+        <span class="kp-count text-muted">{{ node.questionCount }} 题</span>
+        <button
+          type="button"
+          class="btn btn-outline-primary btn-sm"
+          (click)="startByKnowledgePoint(node)"
+        >
+          开始练习
+        </button>
+      </div>
+    </div>
+
+    @if (node.children?.length > 0 && isKnowledgePointExpanded(node.id)) {
+      <ng-container
+        [ngTemplateOutlet]="kpNodeTemplate"
+        [ngTemplateOutletContext]="{ $implicit: node.children, depth: depth + 1 }"
+      ></ng-container>
+    }
+  }
+</ng-template>

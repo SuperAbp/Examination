@@ -29,6 +29,8 @@ public interface IFavoriteRepository : IRepository<Favorite, Guid>
         Guid? creatorId = null,
         string? questionContent = null,
         QuestionType? questionType = null,
+        Guid? questionBankId = null,
+        IReadOnlyCollection<Guid>? knowledgePointIds = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -36,9 +38,18 @@ public interface IFavoriteRepository : IRepository<Favorite, Guid>
     /// </summary>
     /// <param name="creatorId">创建人Id</param>
     /// <param name="questionContent">题干</param>
+    /// <param name="questionType">题型</param>
+    /// <param name="questionBankId">题库Id</param>
+    /// <param name="knowledgePointIds">知识点Id集合</param>
     /// <param name="cancellationToken"></param>
     /// <returns></returns>
-    Task<long> CountAsync(Guid? creatorId, string? questionContent = null, QuestionType? questionType = null, CancellationToken cancellationToken = default);
+    Task<long> CountAsync(
+        Guid? creatorId,
+        string? questionContent = null,
+        QuestionType? questionType = null,
+        Guid? questionBankId = null,
+        IReadOnlyCollection<Guid>? knowledgePointIds = null,
+        CancellationToken cancellationToken = default);
 
     /// <summary>
     /// 存在

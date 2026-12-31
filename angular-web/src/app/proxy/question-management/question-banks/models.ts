@@ -17,6 +17,12 @@ export interface QuestionBankListDto extends FullAuditedEntityDto<string> {
   contentVersion: number;
 }
 
+export interface PracticeQuestionBankSummaryDto {
+  id: string;
+  title: string;
+  questionCount: number;
+}
+
 export interface QuestionBankKnowledgePointNodeDto {
   id: string;
   parentId?: string;

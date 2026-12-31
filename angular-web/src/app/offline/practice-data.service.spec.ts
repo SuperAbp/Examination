@@ -9,7 +9,7 @@ import {
 } from '@proxy/controllers';
 import { QuestionBankOfflinePackageDto } from '@proxy/question-management/question-banks/models';
 import { of, throwError } from 'rxjs';
-import { offlineDb } from './offline-db';
+import { buildTrainingPositionKey, offlineDb, TrainingSource } from './offline-db';
 import { OfflineSyncService } from './offline-sync.service';
 import { PracticeDataService } from './practice-data.service';
 import { ServerConnectivityService } from './server-connectivity.service';
@@ -343,5 +343,190 @@ describe('PracticeDataService - knowledge points & offline cache v2', () => {
       updatedAt: '2026-07-01T00:02:00Z',
     });
     expect(await service.getTrainingPosition('bank:bank-1:all')).toBe(34);
+  });
+
+  it('never persists training positions for favorites or mistakes while keeping question-bank positions', () => {
+    expect(
+      buildTrainingPositionKey({ source: TrainingSource.QuestionBank, questionBankId: bankId }),
+    ).toBe(`bank:${bankId}:all`);
+    expect(
+      buildTrainingPositionKey({
+        source: TrainingSource.QuestionBank,
+        questionBankId: bankId,
+        knowledgePointId: kpRootId,
+      }),
+    ).toBe(`bank:${bankId}:kp:${kpRootId}`);
+
+    expect(buildTrainingPositionKey({ source: TrainingSource.Favorite })).toBeUndefined();
+    expect(buildTrainingPositionKey({ source: TrainingSource.Mistake })).toBeUndefined();
+  });
+
+  it('syncs user practice package banks/knowledge points and supports offline pruned trees and subtree filtering for favorites and mistakes', async () => {
+    const bank2Id = 'bank-2';
+    const kpBank2Id = 'kp-bank2';
+
+    offlinePracticeServiceSpy.getUserPracticePackage.and.returnValue(
+      of({
+        favorites: [
+          {
+            id: 'fav-1',
+            questionId: 'q-1',
+            questionBankId: bankId,
+            questionBankTitle: '数据结构题库',
+            questionContent: '单链表逆置',
+            questionType: 0,
+            knowledgePointIds: [kpRootId, kpChildId],
+            knowledgePoints: ['线性表', '链表'],
+            creationTime: '2026-07-01T10:00:00Z',
+          },
+          {
+            id: 'fav-2',
+            questionId: 'q-3',
+            questionBankId: bankId,
+            questionBankTitle: '数据结构题库',
+            questionContent: '未绑定知识点的题目',
+            questionType: 0,
+            knowledgePointIds: [],
+            knowledgePoints: [],
+            creationTime: '2026-07-01T11:00:00Z',
+          },
+        ],
+        mistakes: [
+          {
+            id: 'm-1',
+            questionId: 'q-1',
+            questionBankId: bankId,
+            questionBankTitle: '数据结构题库',
+            questionContent: '单链表逆置',
+            questionType: 0,
+            errorCount: 2,
+            knowledgePointIds: [kpRootId, kpChildId],
+            knowledgePoints: ['线性表', '链表'],
+            creationTime: '2026-07-01T10:00:00Z',
+          },
+          {
+            id: 'm-2',
+            questionId: 'q-21',
+            questionBankId: bank2Id,
+            questionBankTitle: '操作系统题库',
+            questionContent: '进程调度算法',
+            questionType: 1,
+            errorCount: 3,
+            knowledgePointIds: [kpBank2Id],
+            knowledgePoints: ['进程管理'],
+            creationTime: '2026-07-01T12:00:00Z',
+          },
+        ],
+        questions: [
+          {
+            id: 'q-1',
+            questionBankId: bankId,
+            questionType: 0,
+            content: '单链表逆置',
+            knowledgePointIds: [kpRootId, kpChildId],
+            knowledgePoints: ['线性表', '链表'],
+            options: [],
+          },
+          {
+            id: 'q-3',
+            questionBankId: bankId,
+            questionType: 0,
+            content: '未绑定知识点的题目',
+            knowledgePointIds: [],
+            knowledgePoints: [],
+            options: [],
+          },
+          {
+            id: 'q-21',
+            questionBankId: bank2Id,
+            questionType: 1,
+            content: '进程调度算法',
+            knowledgePointIds: [kpBank2Id],
+            knowledgePoints: ['进程管理'],
+            options: [],
+          },
+        ],
+        trainings: [],
+        questionBanks: [
+          { id: bankId, title: '数据结构题库', contentVersion: 3 },
+          { id: bank2Id, title: '操作系统题库', contentVersion: 1 },
+        ],
+        knowledgePoints: [
+          { id: kpRootId, questionBankId: bankId, name: '线性表', order: 0 },
+          { id: kpChildId, questionBankId: bankId, parentId: kpRootId, name: '链表', order: 1 },
+          { id: kpEmptyId, questionBankId: bankId, name: '空知识点', order: 2 },
+          { id: kpBank2Id, questionBankId: bank2Id, name: '进程管理', order: 0 },
+        ],
+      }),
+    );
+
+    await service.syncUserPracticePackage();
+
+    connectivityStub.isOffline = true;
+
+    // Undownloaded banks from user package must NOT appear as downloaded in /question-banks
+    const downloadedBanks = await service.getQuestionBanks({ skipCount: 0, maxResultCount: 10 });
+    expect(downloadedBanks.totalCount).toBe(0);
+
+    // Bank summaries & counts
+    const favBanks = await service.getFavoriteQuestionBanks();
+    expect(favBanks).toEqual([{ id: bankId, title: '数据结构题库', questionCount: 2 }]);
+    expect(await service.getFavoriteCount(bankId)).toBe(2);
+    expect(await service.getFavoriteCount(bank2Id)).toBe(0);
+
+    const mistakeBanks = await service.getMistakeQuestionBanks();
+    expect(mistakeBanks.length).toBe(2);
+    expect(mistakeBanks.find(b => b.id === bankId)?.questionCount).toBe(1);
+    expect(mistakeBanks.find(b => b.id === bank2Id)?.questionCount).toBe(1);
+    expect(await service.getMistakeCount(bankId)).toBe(1);
+
+    // Pruned knowledge point trees exclude empty kpEmptyId and deduplicate q-1
+    const favTree = await service.getFavoriteKnowledgePoints(bankId);
+    expect(favTree.length).toBe(1);
+    expect(favTree[0].id).toBe(kpRootId);
+    expect(favTree[0].questionCount).toBe(1);
+    expect(favTree[0].children.length).toBe(1);
+    expect(favTree[0].children[0].id).toBe(kpChildId);
+    expect(favTree[0].children[0].questionCount).toBe(1);
+
+    const mistakeTree = await service.getMistakeKnowledgePoints(bankId);
+    expect(mistakeTree.length).toBe(1);
+    expect(mistakeTree[0].questionCount).toBe(1);
+
+    // List filtering by bank + parent KP subtree
+    const favByKp = await service.getFavoritesList({
+      questionBankId: bankId,
+      knowledgePointId: kpRootId,
+      skipCount: 0,
+      maxResultCount: 10,
+    });
+    expect(favByKp.totalCount).toBe(1);
+    expect(favByKp.items?.[0].questionId).toBe('q-1');
+    expect(favByKp.items?.[0].knowledgePoints).toEqual(['线性表', '链表']);
+
+    const mistakeByKp = await service.getMistakesList({
+      questionBankId: bankId,
+      knowledgePointId: kpRootId,
+      skipCount: 0,
+      maxResultCount: 10,
+    });
+    expect(mistakeByKp.totalCount).toBe(1);
+    expect(mistakeByKp.items?.[0].questionId).toBe('q-1');
+
+    // Question IDs offline for favorites & mistakes with KP subtree
+    const favIds = await service.getQuestionIds({
+      isFavorite: true,
+      questionBankId: bankId,
+      knowledgePointId: kpRootId,
+    });
+    expect(favIds).toEqual(['q-1']);
+
+    const mistakeIds = await service.getQuestionIds({
+      isFavorite: false,
+      isMistake: true,
+      questionBankId: bank2Id,
+      knowledgePointId: kpBank2Id,
+    });
+    expect(mistakeIds).toEqual(['q-21']);
   });
 });

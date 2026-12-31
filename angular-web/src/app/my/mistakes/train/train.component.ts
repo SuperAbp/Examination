@@ -1,6 +1,7 @@
 import { LocalizationService } from '@abp/ng.core';
 import { ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
+import { GetQuestionsInput } from '@proxy/question-management/questions';
 import { GetTrainsInput, TrainingListDto } from '@proxy/training-management';
 import { TrainComponent, TrainConfig } from '@shared/components/train';
 import {
@@ -21,6 +22,10 @@ export class MistakesTrainComponent implements OnInit {
   type?: number;
   questionId?: string;
   questionContent?: string;
+  questionBankId?: string;
+  knowledgePointId?: string;
+  knowledgePointName?: string;
+  returnUrl?: string;
   trainConfig: TrainConfig;
   questionIds: string[] = [];
   trainingRecords: TrainingListDto[] = [];
@@ -36,6 +41,10 @@ export class MistakesTrainComponent implements OnInit {
       this.type = parseOptionalIntParam(queryParams['type']);
       this.questionId = queryParams['questionId'];
       this.questionContent = queryParams['questionContent'];
+      this.questionBankId = queryParams['questionBankId'];
+      this.knowledgePointId = queryParams['knowledgePointId'];
+      this.knowledgePointName = queryParams['knowledgePointName'];
+      this.returnUrl = queryParams['returnUrl'];
     });
   }
 
@@ -44,6 +53,7 @@ export class MistakesTrainComponent implements OnInit {
       const [questionDetail, trainingResult] = await Promise.all([
         this.practiceData.getQuestionDetail(this.questionId),
         this.practiceData.getTrainings({
+          questionBankId: this.questionBankId,
           trainingSource: TrainingSource.Mistake,
         } as GetTrainsInput),
       ]);
@@ -52,26 +62,30 @@ export class MistakesTrainComponent implements OnInit {
       }
       this.trainingRecords = trainingResult.items ?? [];
     } else {
-      const [mistakesResult, trainingResult] = await Promise.all([
-        this.practiceData.getMistakesList({
-          questionType: this.type,
-          questionContent: this.questionContent,
-          maxResultCount: 1000,
-        }),
+      const getQuestionsInput: GetQuestionsInput = {
+        isFavorite: false,
+        isMistake: true,
+        questionType: this.type,
+        content: this.questionContent,
+        questionBankId: this.questionBankId,
+        knowledgePointId: this.knowledgePointId,
+      };
+      const [questionIds, trainingResult] = await Promise.all([
+        this.practiceData.getQuestionIds(getQuestionsInput),
         this.practiceData.getTrainings({
+          questionBankId: this.questionBankId,
           trainingSource: TrainingSource.Mistake,
         } as GetTrainsInput),
       ]);
 
-      this.questionIds = (mistakesResult.items ?? [])
-        .map(m => m.questionId)
-        .filter((id): id is string => Boolean(id));
+      this.questionIds = questionIds;
       this.trainingRecords = trainingResult.items ?? [];
     }
 
+    const baseTitle = this.localizationService.instant('::Menu:MyMistake');
     this.trainConfig = {
       trainingSource: TrainingSource.Mistake,
-      title: this.localizationService.instant('::Menu:MyMistake'),
+      title: this.knowledgePointName ? `${baseTitle} · ${this.knowledgePointName}` : baseTitle,
       positionKey: buildTrainingPositionKey({
         source: TrainingSource.Mistake,
         questionId: this.questionId,
@@ -83,6 +97,7 @@ export class MistakesTrainComponent implements OnInit {
   }
 
   goBack(): void {
-    this.router.navigate(['/my/mistakes']);
+    const target = this.returnUrl && this.returnUrl.startsWith('/') ? this.returnUrl : '/my/mistakes';
+    this.router.navigateByUrl(target);
   }
 }

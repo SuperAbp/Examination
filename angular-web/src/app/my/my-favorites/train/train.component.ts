@@ -22,6 +22,10 @@ export class MyFavoritesTrainComponent implements OnInit {
   type?: number;
   questionId?: string;
   questionContent?: string;
+  questionBankId?: string;
+  knowledgePointId?: string;
+  knowledgePointName?: string;
+  returnUrl?: string;
   trainConfig: TrainConfig;
   questionIds: string[] = [];
   trainingRecords: TrainingListDto[] = [];
@@ -37,6 +41,10 @@ export class MyFavoritesTrainComponent implements OnInit {
       this.type = parseOptionalIntParam(queryParams['type']);
       this.questionId = queryParams['questionId'];
       this.questionContent = queryParams['questionContent'];
+      this.questionBankId = queryParams['questionBankId'];
+      this.knowledgePointId = queryParams['knowledgePointId'];
+      this.knowledgePointName = queryParams['knowledgePointName'];
+      this.returnUrl = queryParams['returnUrl'];
     });
   }
 
@@ -44,26 +52,24 @@ export class MyFavoritesTrainComponent implements OnInit {
     const getQuestionsInput: GetQuestionsInput = {
       isFavorite: true,
       questionType: this.type,
+      questionId: this.questionId,
+      content: this.questionContent,
+      questionBankId: this.questionBankId,
+      knowledgePointId: this.knowledgePointId,
     };
-
-    if (this.questionId) {
-      getQuestionsInput.questionId = this.questionId;
-    }
-
-    if (this.questionContent) {
-      getQuestionsInput.content = this.questionContent;
-    }
 
     const [questionIds, trainingResult] = await Promise.all([
       this.practiceData.getQuestionIds(getQuestionsInput),
       this.practiceData.getTrainings({
+        questionBankId: this.questionBankId,
         trainingSource: TrainingSource.Favorite,
       } as GetTrainsInput),
     ]);
 
+    const baseTitle = this.localizationService.instant('::MyFavorite');
     this.trainConfig = {
       trainingSource: TrainingSource.Favorite,
-      title: this.localizationService.instant('::MyFavorite'),
+      title: this.knowledgePointName ? `${baseTitle} · ${this.knowledgePointName}` : baseTitle,
       positionKey: buildTrainingPositionKey({
         source: TrainingSource.Favorite,
         questionId: this.questionId,
@@ -77,6 +83,7 @@ export class MyFavoritesTrainComponent implements OnInit {
   }
 
   goBack(): void {
-    this.router.navigate(['/my/favorites']);
+    const target = this.returnUrl && this.returnUrl.startsWith('/') ? this.returnUrl : '/my/favorites';
+    this.router.navigateByUrl(target);
   }
 }

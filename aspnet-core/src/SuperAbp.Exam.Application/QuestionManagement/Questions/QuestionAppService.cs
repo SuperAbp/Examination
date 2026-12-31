@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using SuperAbp.Exam.Favorites;
 using SuperAbp.Exam.KnowledgePoints;
+using SuperAbp.Exam.Mistakes;
 using SuperAbp.Exam.QuestionManagement.QuestionKnowledgePoints;
 using System;
 using System.Collections.Generic;
@@ -17,12 +18,14 @@ namespace SuperAbp.Exam.QuestionManagement.Questions
     public class QuestionAppService(
         IQuestionRepository questionRepository,
         IFavoriteRepository favoriteRepository,
+        IMistakeRepository mistakeRepository,
         IKnowledgePointRepository knowledgePointRepository,
         IQuestionKnowledgePointRepository questionKnowledgePointRepository,
         QuestionManager questionManager) : ExamAppService, IQuestionAppService
     {
         public IQuestionRepository QuestionRepository { get; } = questionRepository;
         public IFavoriteRepository FavoriteRepository { get; } = favoriteRepository;
+        protected IMistakeRepository MistakeRepository { get; } = mistakeRepository;
         protected IKnowledgePointRepository KnowledgePointRepository { get; } = knowledgePointRepository;
         protected IQuestionKnowledgePointRepository QuestionKnowledgePointRepository { get; } = questionKnowledgePointRepository;
         protected QuestionManager QuestionManager { get; } = questionManager;
@@ -74,6 +77,14 @@ namespace SuperAbp.Exam.QuestionManagement.Questions
                 queryable = from q in queryable
                             join f in favoriteQueryable on q.Id equals f.QuestionId
                             where f.CreatorId == CurrentUser.GetId()
+                            select q;
+            }
+            if (input.IsMistake)
+            {
+                var mistakeQueryable = await MistakeRepository.GetQueryableAsync();
+                queryable = from q in queryable
+                            join m in mistakeQueryable on q.Id equals m.QuestionId
+                            where m.UserId == CurrentUser.GetId()
                             select q;
             }
             return queryable;

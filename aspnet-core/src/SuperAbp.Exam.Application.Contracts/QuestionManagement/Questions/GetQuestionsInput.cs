@@ -16,6 +16,8 @@ public class GetQuestionsInput
 
     public bool IsFavorite { get; set; }
 
+    public bool IsMistake { get; set; }
+
     public Guid? QuestionId { get; set; }
 
     public Guid? QuestionBankId { get; set; }
