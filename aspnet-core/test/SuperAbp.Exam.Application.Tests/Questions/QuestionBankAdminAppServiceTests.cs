@@ -1,7 +1,11 @@
 ﻿using Shouldly;
 using System.Threading.Tasks;
+using SuperAbp.Exam.Admin.KnowledgePoints;
+using SuperAbp.Exam.Admin.PaperManagement.Papers;
 using SuperAbp.Exam.Admin.QuestionManagement.QuestionBanks;
+using SuperAbp.Exam.PaperManagement.Papers;
 using SuperAbp.Exam.QuestionManagement.QuestionBanks;
+using SuperAbp.Exam.QuestionManagement.Questions;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Domain.Entities;
 using Volo.Abp.Modularity;
@@ -18,12 +22,16 @@ public abstract class QuestionBankAdminAppServiceTests<TStartupModule> : ExamApp
     private readonly ExamTestData _testData;
     private readonly IQuestionBankAdminAppService _questionBankAppService;
     private readonly IQuestionBankRepository _questionBankRepository;
+    private readonly IKnowledgePointAdminAppService _knowledgePointAppService;
+    private readonly IPaperAdminAppService _paperAppService;
 
     protected QuestionBankAdminAppServiceTests()
     {
         _testData = GetRequiredService<ExamTestData>();
         _questionBankAppService = GetRequiredService<IQuestionBankAdminAppService>();
         _questionBankRepository = GetRequiredService<IQuestionBankRepository>();
+        _knowledgePointAppService = GetRequiredService<IKnowledgePointAdminAppService>();
+        _paperAppService = GetRequiredService<IPaperAdminAppService>();
     }
 
     [Fact]
@@ -109,5 +117,62 @@ public abstract class QuestionBankAdminAppServiceTests<TStartupModule> : ExamApp
         await Should.ThrowAsync<EntityNotFoundException>(
             async () =>
                 await _questionBankAppService.GetEditorAsync(_testData.QuestionBank1Id));
+    }
+
+    [Fact]
+    public async Task Should_Delete_Cascade_KnowledgePoints_And_Clean_PaperQuestionRules()
+    {
+        var paper = await _paperAppService.CreateAsync(new PaperCreateDto
+        {
+            Name = "Bank Delete Cascade Paper",
+            PaperType = PaperType.Random.Value,
+            Sections =
+            [
+                new PaperCreateOrUpdateDtoBase.PaperSectionDto
+                {
+                    Title = "Section 1",
+                    ScoreEach = 2m,
+                    Order = 0,
+                    PaperQuestionRules =
+                    [
+                        new PaperCreateOrUpdateDtoBase.PaperSectionDto.PaperQuestionRuleDto
+                        {
+                            QuestionBankId = _testData.QuestionBank1Id,
+                            QuestionType = QuestionType.SingleSelect.Value,
+                            KnowledgePointId = _testData.KnowledgePoint1Id,
+                            Count = 1,
+                            Score = 2m
+                        },
+                        new PaperCreateOrUpdateDtoBase.PaperSectionDto.PaperQuestionRuleDto
+                        {
+                            QuestionBankId = _testData.QuestionBank2Id,
+                            QuestionType = QuestionType.SingleSelect.Value,
+                            KnowledgePointId = _testData.KnowledgePointBank2Id,
+                            Count = 1,
+                            Score = 2m
+                        }
+                    ]
+                }
+            ]
+        });
+
+        await _questionBankAppService.DeleteAsync(_testData.QuestionBank1Id);
+
+        var bank1Kps = await _knowledgePointAppService.GetAllAsync(new GetKnowledgePointsInput
+        {
+            QuestionBankId = _testData.QuestionBank1Id
+        });
+        bank1Kps.Items.ShouldBeEmpty();
+
+        var bank2Kps = await _knowledgePointAppService.GetAllAsync(new GetKnowledgePointsInput
+        {
+            QuestionBankId = _testData.QuestionBank2Id
+        });
+        bank2Kps.Items.ShouldContain(x => x.Id == _testData.KnowledgePointBank2Id);
+
+        var paperEditor = await _paperAppService.GetEditorAsync(paper.Id);
+        paperEditor.Sections[0].PaperQuestionRules.Length.ShouldBe(1);
+        paperEditor.Sections[0].PaperQuestionRules[0].QuestionBankId.ShouldBe(_testData.QuestionBank2Id);
+        paperEditor.Sections[0].PaperQuestionRules[0].KnowledgePointId.ShouldBe(_testData.KnowledgePointBank2Id);
     }
 }

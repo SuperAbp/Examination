@@ -7,6 +7,8 @@
 @inject IQuestionBankAdminAppService QuestionBankAppService
 @inject IKnowledgePointAdminAppService KnowledgePointAppService
 @inject IOptionAdminAppService OptionAppService
+@inject IAuthorizationService Authorization
+@inject AuthenticationStateProvider AuthenticationStateProvider
 @inject ISnackbar Snackbar
 
 <MudDialog>
@@ -39,9 +41,9 @@
                        Value="knowledgePointId"
                        ValueChanged="OnKnowledgePointChangedAsync"
                        Label="@L["KnowledgePoint"]"
+                       Disabled="@(!questionBankId.HasValue)"
+                       Placeholder="@(questionBankId.HasValue ? string.Empty : L["PleaseSelectQuestionBankFirst"].Value)"
                        Clearable="true"
-                       SearchBox="true"
-                       CloseOnSelect="true"
                        Style="min-width: 260px;">
                 @foreach (var knowledgePoint in knowledgePointOptions)
                 {
@@ -87,25 +89,44 @@
     private Dictionary<int, string> questionTypes = [];
     private List<QuestionBankListDto> questionBanks = [];
     private List<KnowledgePointOption> knowledgePointOptions = [];
+    private bool canViewKnowledgePoints;
 
     protected override async Task OnInitializedAsync()
     {
-questionTypes = await OptionAppService.GetQuestionTypes();
-        var banks = await QuestionBankAppService.GetListAsync(new GetQuestionBanksInput
-        {
-            SkipCount = 0,
-            MaxResultCount = 100
-        });
-        questionBanks = banks.Items.ToList();
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var canViewQuestionBanks = (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.QuestionBanks.Default)).Succeeded;
+        canViewKnowledgePoints = (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.KnowledgePoints.Default)).Succeeded;
 
-        var knowledgePoints = await KnowledgePointAppService.GetAllAsync(new GetKnowledgePointsInput());
-        knowledgePointOptions = FlattenKnowledgePoints(knowledgePoints.Items, 0);
+        questionTypes = await OptionAppService.GetQuestionTypes();
+        if (canViewQuestionBanks)
+        {
+            var banks = await QuestionBankAppService.GetListAsync(new GetQuestionBanksInput
+            {
+                SkipCount = 0,
+                MaxResultCount = 100
+            });
+            questionBanks = banks.Items.ToList();
+        }
     }
 
-    private Task OnBankChangedAsync(Guid? value)
+    private async Task OnBankChangedAsync(Guid? value)
     {
         questionBankId = value;
-        return RefreshAvailableCountAsync();
+        knowledgePointId = null;
+        if (canViewKnowledgePoints && value.HasValue)
+        {
+            var knowledgePoints = await KnowledgePointAppService.GetAllAsync(new GetKnowledgePointsInput
+            {
+                QuestionBankId = value.Value
+            });
+            knowledgePointOptions = KnowledgePointTreeHelper.Flatten(knowledgePoints.Items);
+        }
+        else
+        {
+            knowledgePointOptions = [];
+        }
+
+        await RefreshAvailableCountAsync();
     }
 
     private Task OnTypeChangedAsync(int? value)
@@ -172,24 +193,6 @@ questionTypes = await OptionAppService.GetQuestionTypes();
     {
         MudDialog.Cancel();
     }
-
-    private List<KnowledgePointOption> FlattenKnowledgePoints(IEnumerable<KnowledgePointNodeDto> nodes, int level)
-    {
-        var result = new List<KnowledgePointOption>();
-        foreach (var node in nodes)
-        {
-            var label = string.Concat(Enumerable.Repeat("　", level)) + node.Name;
-            result.Add(new KnowledgePointOption(node.Id, label));
-            if (node.Children is { Count: > 0 })
-            {
-                result.AddRange(FlattenKnowledgePoints(node.Children, level + 1));
-            }
-        }
-
-        return result;
-    }
-
-    private sealed record KnowledgePointOption(Guid Id, string Label);
 
     public sealed record RuleSeed(Guid QuestionBankId, int QuestionType, Guid? KnowledgePointId, int Count);
 

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using SuperAbp.Exam.KnowledgePoints;
 using SuperAbp.Exam.QuestionManagement.QuestionKnowledgePoints;
+using Volo.Abp;
 using Volo.Abp.Domain.Services;
 using Volo.Abp.EventBus.Local;
 
@@ -41,25 +42,48 @@ public class QuestionManager(
         return new Question(GuidGenerator.Create(), questionBankId, questionType, content);
     }
 
-    public virtual async Task SetKnowledgePointAsync(Question question, IEnumerable<Guid> knowledgePointIds)
+    public virtual async Task ValidateKnowledgePointsAsync(Guid questionBankId, IEnumerable<Guid>? knowledgePointIds)
     {
-        List<QuestionKnowledgePoint> knowledgePoints = await QuestionKnowledgePointRepository.GetByQuestionIdAsync(question.Id);
-        IEnumerable<Guid> currentKnowledgePointIds = knowledgePoints.Select(kp => kp.KnowledgePointId);
-        List<QuestionKnowledgePoint> removeKnowledgePoints = knowledgePoints
-            .Where(k => currentKnowledgePointIds
-                .Except(knowledgePointIds)
-                .Distinct()
-                .Contains(k.KnowledgePointId)).ToList();
-        await QuestionKnowledgePointRepository.DeleteManyAsync(removeKnowledgePoints);
-
-        IEnumerable<Guid> newIds = knowledgePointIds.Except(currentKnowledgePointIds).Distinct();
-        List<QuestionKnowledgePoint> newKnowledgePoints = [];
-        foreach (Guid knowledgePointId in newIds)
+        if (knowledgePointIds is null)
         {
-            newKnowledgePoints.Add(new(question.Id, knowledgePointId));
+            return;
         }
 
-        await QuestionKnowledgePointRepository.InsertManyAsync(newKnowledgePoints);
+        List<Guid> targetIds = knowledgePointIds.Distinct().ToList();
+        if (targetIds.Count == 0)
+        {
+            return;
+        }
+
+        List<KnowledgePoint> targetKnowledgePoints = await KnowledgePointRepository.GetListAsync(kp => targetIds.Contains(kp.Id));
+        if (targetKnowledgePoints.Count != targetIds.Count || targetKnowledgePoints.Any(kp => kp.QuestionBankId != questionBankId))
+        {
+            throw new BusinessException(ExamDomainErrorCodes.Questions.KnowledgePointNotInQuestionBank);
+        }
+    }
+
+    public virtual async Task SetKnowledgePointAsync(Question question, IEnumerable<Guid> knowledgePointIds)
+    {
+        List<Guid> targetIds = knowledgePointIds.Distinct().ToList();
+        await ValidateKnowledgePointsAsync(question.QuestionBankId, targetIds);
+
+        List<QuestionKnowledgePoint> knowledgePoints = await QuestionKnowledgePointRepository.GetByQuestionIdAsync(question.Id);
+        List<Guid> currentKnowledgePointIds = knowledgePoints.Select(kp => kp.KnowledgePointId).ToList();
+        List<QuestionKnowledgePoint> removeKnowledgePoints = knowledgePoints
+            .Where(k => !targetIds.Contains(k.KnowledgePointId)).ToList();
+        if (removeKnowledgePoints.Count > 0)
+        {
+            await QuestionKnowledgePointRepository.DeleteManyAsync(removeKnowledgePoints);
+        }
+
+        List<Guid> newIds = targetIds.Except(currentKnowledgePointIds).ToList();
+        if (newIds.Count > 0)
+        {
+            List<QuestionKnowledgePoint> newKnowledgePoints = newIds
+                .Select(knowledgePointId => new QuestionKnowledgePoint(question.Id, knowledgePointId))
+                .ToList();
+            await QuestionKnowledgePointRepository.InsertManyAsync(newKnowledgePoints);
+        }
     }
 
     public virtual async Task SetContentAsync(Question question, string content)

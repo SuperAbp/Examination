@@ -1,6 +1,8 @@
 ﻿using Shouldly;
+using System.Linq;
 using System.Threading.Tasks;
 using System;
+using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Modularity;
 using Xunit;
@@ -25,10 +27,29 @@ public abstract class KnowledgePointAdminAppServiceTests<TStartupModule> : ExamA
     }
 
     [Fact]
-    public async Task Should_Get_All()
+    public async Task Should_Get_All_Filtered_By_QuestionBankId()
     {
-        ListResultDto<KnowledgePointNodeDto> result = await _knowledgePointAppService.GetAllAsync(new GetKnowledgePointsInput());
-        result.Items.Count.ShouldBeGreaterThan(0);
+        ListResultDto<KnowledgePointNodeDto> bank1Result = await _knowledgePointAppService.GetAllAsync(new GetKnowledgePointsInput
+        {
+            QuestionBankId = _testData.QuestionBank1Id
+        });
+        bank1Result.Items.Count.ShouldBe(2);
+        bank1Result.Items.ShouldAllBe(x => x.QuestionBankId == _testData.QuestionBank1Id);
+        bank1Result.Items.ShouldContain(x => x.Id == _testData.KnowledgePoint1Id);
+        bank1Result.Items.ShouldContain(x => x.Id == _testData.KnowledgePoint2Id);
+        bank1Result.Items.ShouldNotContain(x => x.Id == _testData.KnowledgePointBank2Id);
+
+        var kp1Node = bank1Result.Items.Single(x => x.Id == _testData.KnowledgePoint1Id);
+        kp1Node.Children.Count.ShouldBe(1);
+        kp1Node.Children[0].Id.ShouldBe(_testData.KnowledgePoint11Id);
+
+        ListResultDto<KnowledgePointNodeDto> bank2Result = await _knowledgePointAppService.GetAllAsync(new GetKnowledgePointsInput
+        {
+            QuestionBankId = _testData.QuestionBank2Id
+        });
+        bank2Result.Items.Count.ShouldBe(1);
+        bank2Result.Items[0].Id.ShouldBe(_testData.KnowledgePointBank2Id);
+        bank2Result.Items[0].QuestionBankId.ShouldBe(_testData.QuestionBank2Id);
     }
 
     [Fact]
@@ -36,6 +57,8 @@ public abstract class KnowledgePointAdminAppServiceTests<TStartupModule> : ExamA
     {
         GetKnowledgePointForEditorOutput result = await _knowledgePointAppService.GetEditorAsync(_testData.KnowledgePoint1Id);
         result.ShouldNotBeNull();
+        result.QuestionBankId.ShouldBe(_testData.QuestionBank1Id);
+        result.Name.ShouldBe(_testData.KnowledgePoint1Name);
     }
 
     [Fact]
@@ -43,12 +66,14 @@ public abstract class KnowledgePointAdminAppServiceTests<TStartupModule> : ExamA
     {
         KnowledgePointCreateDto input = new()
         {
+            QuestionBankId = _testData.QuestionBank1Id,
             Name = "New Name"
         };
         Guid id = await _knowledgePointAppService.CreateAsync(input);
-        KnowledgePoint knowledgePoint = await _knowledgePointRepository.GetAsync(id);
-        knowledgePoint.ShouldNotBeNull();
-        knowledgePoint.Name.ShouldBe(input.Name);
+        GetKnowledgePointForEditorOutput editor = await _knowledgePointAppService.GetEditorAsync(id);
+        editor.QuestionBankId.ShouldBe(_testData.QuestionBank1Id);
+        editor.Name.ShouldBe(input.Name);
+        editor.ParentId.ShouldBeNull();
     }
 
     [Fact]
@@ -56,13 +81,61 @@ public abstract class KnowledgePointAdminAppServiceTests<TStartupModule> : ExamA
     {
         KnowledgePointCreateDto input = new()
         {
-            Name = "New Name",
+            QuestionBankId = _testData.QuestionBank1Id,
+            Name = "New Child Name",
             ParentId = _testData.KnowledgePoint1Id
         };
         Guid id = await _knowledgePointAppService.CreateAsync(input);
-        KnowledgePoint knowledgePoint = await _knowledgePointRepository.GetAsync(id);
-        knowledgePoint.ShouldNotBeNull();
-        knowledgePoint.Name.ShouldBe(input.Name);
+        GetKnowledgePointForEditorOutput editor = await _knowledgePointAppService.GetEditorAsync(id);
+        editor.QuestionBankId.ShouldBe(_testData.QuestionBank1Id);
+        editor.Name.ShouldBe(input.Name);
+        editor.ParentId.ShouldBe(_testData.KnowledgePoint1Id);
+    }
+
+    [Fact]
+    public async Task Should_Throw_When_Creating_With_NonExistent_QuestionBank()
+    {
+        await Should.ThrowAsync<EntityNotFoundException>(() => _knowledgePointAppService.CreateAsync(new KnowledgePointCreateDto
+        {
+            QuestionBankId = Guid.NewGuid(),
+            Name = "Orphan KP"
+        }));
+    }
+
+    [Fact]
+    public async Task Should_Throw_When_Creating_With_Parent_In_Different_QuestionBank()
+    {
+        var exception = await Should.ThrowAsync<BusinessException>(() => _knowledgePointAppService.CreateAsync(new KnowledgePointCreateDto
+        {
+            QuestionBankId = _testData.QuestionBank2Id,
+            ParentId = _testData.KnowledgePoint1Id,
+            Name = "Cross Bank Child"
+        }));
+
+        exception.Code.ShouldBe(ExamDomainErrorCodes.KnowledgePoints.ParentNotInSameQuestionBank);
+    }
+
+    [Fact]
+    public async Task Should_Throw_When_Creating_Duplicate_Name_Under_Same_Bank_And_Parent_But_Allow_In_Other_Bank()
+    {
+        var exception = await Should.ThrowAsync<BusinessException>(() => _knowledgePointAppService.CreateAsync(new KnowledgePointCreateDto
+        {
+            QuestionBankId = _testData.QuestionBank1Id,
+            ParentId = null,
+            Name = _testData.KnowledgePoint1Name
+        }));
+        exception.Code.ShouldBe(ExamDomainErrorCodes.KnowledgePoints.NameAlreadyExists);
+
+        // Same name in a different question bank is allowed.
+        Guid idInBank2 = await _knowledgePointAppService.CreateAsync(new KnowledgePointCreateDto
+        {
+            QuestionBankId = _testData.QuestionBank2Id,
+            ParentId = null,
+            Name = _testData.KnowledgePoint1Name
+        });
+        var editor = await _knowledgePointAppService.GetEditorAsync(idInBank2);
+        editor.QuestionBankId.ShouldBe(_testData.QuestionBank2Id);
+        editor.Name.ShouldBe(_testData.KnowledgePoint1Name);
     }
 
     [Fact]
@@ -73,9 +146,9 @@ public abstract class KnowledgePointAdminAppServiceTests<TStartupModule> : ExamA
             Name = "New Category"
         };
         await _knowledgePointAppService.UpdateAsync(_testData.KnowledgePoint1Id, input);
-        KnowledgePoint knowledgePoint = await _knowledgePointRepository.GetAsync(_testData.KnowledgePoint1Id);
-        knowledgePoint.ShouldNotBeNull();
-        knowledgePoint.Name.ShouldBe(input.Name);
+        GetKnowledgePointForEditorOutput editor = await _knowledgePointAppService.GetEditorAsync(_testData.KnowledgePoint1Id);
+        editor.QuestionBankId.ShouldBe(_testData.QuestionBank1Id);
+        editor.Name.ShouldBe(input.Name);
     }
 
     [Fact]
@@ -87,17 +160,84 @@ public abstract class KnowledgePointAdminAppServiceTests<TStartupModule> : ExamA
             ParentId = _testData.KnowledgePoint1Id
         };
         await _knowledgePointAppService.UpdateAsync(_testData.KnowledgePoint2Id, input);
-        KnowledgePoint knowledgePoint = await _knowledgePointRepository.GetAsync(_testData.KnowledgePoint2Id);
-        knowledgePoint.ShouldNotBeNull();
-        knowledgePoint.Name.ShouldBe(input.Name);
+        GetKnowledgePointForEditorOutput editor = await _knowledgePointAppService.GetEditorAsync(_testData.KnowledgePoint2Id);
+        editor.QuestionBankId.ShouldBe(_testData.QuestionBank1Id);
+        editor.Name.ShouldBe(input.Name);
+        editor.ParentId.ShouldBe(_testData.KnowledgePoint1Id);
     }
 
     [Fact]
-    public async Task Should_Delete()
+    public async Task Should_Throw_When_Updating_Parent_To_Different_QuestionBank()
     {
-        await _knowledgePointAppService.DeleteAsync(_testData.KnowledgePoint1Id);
+        var exception = await Should.ThrowAsync<BusinessException>(() => _knowledgePointAppService.UpdateAsync(
+            _testData.KnowledgePoint2Id,
+            new KnowledgePointUpdateDto
+            {
+                Name = _testData.KnowledgePoint2Name,
+                ParentId = _testData.KnowledgePointBank2Id
+            }));
+
+        exception.Code.ShouldBe(ExamDomainErrorCodes.KnowledgePoints.ParentNotInSameQuestionBank);
+    }
+
+    [Fact]
+    public async Task Should_Throw_When_Updating_Parent_To_Self_Or_Descendant()
+    {
+        var selfException = await Should.ThrowAsync<BusinessException>(() => _knowledgePointAppService.UpdateAsync(
+            _testData.KnowledgePoint1Id,
+            new KnowledgePointUpdateDto
+            {
+                Name = _testData.KnowledgePoint1Name,
+                ParentId = _testData.KnowledgePoint1Id
+            }));
+        selfException.Code.ShouldBe(ExamDomainErrorCodes.KnowledgePoints.CircularReference);
+
+        Guid grandChildId = await _knowledgePointAppService.CreateAsync(new KnowledgePointCreateDto
+        {
+            QuestionBankId = _testData.QuestionBank1Id,
+            ParentId = _testData.KnowledgePoint11Id,
+            Name = "GrandChild"
+        });
+
+        var descendantException = await Should.ThrowAsync<BusinessException>(() => _knowledgePointAppService.UpdateAsync(
+            _testData.KnowledgePoint1Id,
+            new KnowledgePointUpdateDto
+            {
+                Name = _testData.KnowledgePoint1Name,
+                ParentId = grandChildId
+            }));
+        descendantException.Code.ShouldBe(ExamDomainErrorCodes.KnowledgePoints.CircularReference);
+    }
+
+    [Fact]
+    public async Task Should_Throw_When_Updating_To_Duplicate_Name_Under_Same_Bank_And_Parent()
+    {
+        var exception = await Should.ThrowAsync<BusinessException>(() => _knowledgePointAppService.UpdateAsync(
+            _testData.KnowledgePoint2Id,
+            new KnowledgePointUpdateDto
+            {
+                Name = _testData.KnowledgePoint1Name,
+                ParentId = null
+            }));
+
+        exception.Code.ShouldBe(ExamDomainErrorCodes.KnowledgePoints.NameAlreadyExists);
+    }
+
+    [Fact]
+    public async Task Should_Delete_Leaf_KnowledgePoint()
+    {
+        await _knowledgePointAppService.DeleteAsync(_testData.KnowledgePoint2Id);
         await Should.ThrowAsync<EntityNotFoundException>(
             async () =>
-                await _knowledgePointAppService.GetEditorAsync(_testData.KnowledgePoint1Id));
+                await _knowledgePointAppService.GetEditorAsync(_testData.KnowledgePoint2Id));
+    }
+
+    [Fact]
+    public async Task Should_Throw_When_Deleting_KnowledgePoint_With_Children()
+    {
+        var exception = await Should.ThrowAsync<BusinessException>(() =>
+            _knowledgePointAppService.DeleteAsync(_testData.KnowledgePoint1Id));
+
+        exception.Code.ShouldBe(ExamDomainErrorCodes.KnowledgePoints.HasChildrenCannotDelete);
     }
 }

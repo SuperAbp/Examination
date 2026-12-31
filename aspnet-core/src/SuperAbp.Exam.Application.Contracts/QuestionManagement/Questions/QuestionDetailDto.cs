@@ -23,6 +23,7 @@ public class QuestionDetailDto : EntityDto<Guid>
     /// </summary>
     public string Analysis { get; set; }
 
+    public IReadOnlyList<Guid> KnowledgePointIds { get; set; } = [];
     public IReadOnlyList<string> KnowledgePoints { get; set; } = [];
     public IReadOnlyList<QuestionOptionDto> Options { get; set; } = [];
 }

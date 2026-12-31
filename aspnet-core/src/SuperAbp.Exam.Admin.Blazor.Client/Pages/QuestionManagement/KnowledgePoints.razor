@@ -1,9 +1,11 @@
 @inherits ExamComponentBase
 @attribute [Authorize(Policy = ExamPermissions.KnowledgePoints.Default)]
-@page "/sys/knowledge-points"
+@page "/question-management/knowledge-points"
 @using SuperAbp.Exam.Admin.KnowledgePoints
+@using SuperAbp.Exam.Admin.QuestionManagement.QuestionBanks
 @using Microsoft.AspNetCore.Components.Web
 @inject IKnowledgePointAdminAppService KnowledgePointAppService
+@inject IQuestionBankAdminAppService QuestionBankAppService
 @inject IAuthorizationService Authorization
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject IDialogService DialogService
@@ -14,6 +16,19 @@
 <MudCard Elevation="0">
     <MudCardContent Class="pb-3">
         <MudStack Row AlignItems="AlignItems.End" Spacing="2" Wrap="Wrap.Wrap">
+            @if (CanViewQuestionBanks)
+            {
+                <MudSelect T="Guid?"
+                           Value="selectedQuestionBankId"
+                           ValueChanged="OnQuestionBankChangedAsync"
+                           Label="@L["QuestionBank"]"
+                           Style="min-width: 240px;">
+                    @foreach (var bank in questionBanks)
+                    {
+                        <MudSelectItem Value="@((Guid?)bank.Id)">@bank.Title</MudSelectItem>
+                    }
+                </MudSelect>
+            }
             <MudTextField @bind-Value="filterName"
                           Label="@L["Name"]"
                           T="string"
@@ -33,7 +48,8 @@
                 <MudButton Variant="Variant.Filled"
                            Color="Color.Primary"
                            StartIcon="@Icons.Material.Filled.Add"
-                           OnClick="() => OpenCreateDialogAsync(null)">
+                           Disabled="@(!selectedQuestionBankId.HasValue)"
+                           OnClick="() => OpenCreateDialogAsync(selectedQuestionBankId!.Value, null)">
                     @L["NewKnowledgePoint"]
                 </MudButton>
             }
@@ -76,7 +92,7 @@
                                            Size="Size.Small"
                                            Color="Color.Primary"
                                            aria-label="@L["NewKnowledgePoint"]"
-                                           OnClick="() => OpenCreateDialogAsync(row.Node.Id)" />
+                                           OnClick="() => OpenCreateDialogAsync(row.Node.QuestionBankId, row.Node.Id)" />
                         </MudTooltip>
                     }
                     @if (CanUpdate)
@@ -108,14 +124,22 @@
 @code {
     private sealed record KnowledgePointRow(KnowledgePointNodeDto Node, int Level, bool HasChildren);
 
+    [SupplyParameterFromQuery(Name = "questionBankId")]
+    public Guid? QueryQuestionBankId { get; set; }
+
+    private List<QuestionBankListDto> questionBanks = [];
+    private Guid? selectedQuestionBankId;
+    private Guid? lastAppliedQueryQuestionBankId;
     private IReadOnlyList<KnowledgePointNodeDto> tree = [];
     private List<KnowledgePointRow> visibleRows = [];
     private readonly HashSet<Guid> expandedIds = [];
     private string? filterName;
     private bool loading;
+    private bool initialized;
     private bool CanCreate { get; set; }
     private bool CanUpdate { get; set; }
     private bool CanDelete { get; set; }
+    private bool CanViewQuestionBanks { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
@@ -123,17 +147,75 @@
         CanCreate = (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.KnowledgePoints.Create)).Succeeded;
         CanUpdate = (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.KnowledgePoints.Update)).Succeeded;
         CanDelete = (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.KnowledgePoints.Delete)).Succeeded;
+        CanViewQuestionBanks = (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.QuestionBanks.Default)).Succeeded;
 
+        if (CanViewQuestionBanks)
+        {
+            var banks = await QuestionBankAppService.GetListAsync(new GetQuestionBanksInput
+            {
+                SkipCount = 0,
+                MaxResultCount = 1000
+            });
+            questionBanks = banks.Items.ToList();
+            if (QueryQuestionBankId.HasValue && questionBanks.Any(b => b.Id == QueryQuestionBankId.Value))
+            {
+                selectedQuestionBankId = QueryQuestionBankId.Value;
+            }
+            else if (questionBanks.Count > 0)
+            {
+                selectedQuestionBankId = questionBanks[0].Id;
+            }
+        }
+        else
+        {
+            selectedQuestionBankId = QueryQuestionBankId;
+        }
+
+        lastAppliedQueryQuestionBankId = QueryQuestionBankId;
+        initialized = true;
+        await LoadTreeAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!initialized || QueryQuestionBankId == lastAppliedQueryQuestionBankId)
+        {
+            return;
+        }
+
+        lastAppliedQueryQuestionBankId = QueryQuestionBankId;
+        if (QueryQuestionBankId.HasValue && QueryQuestionBankId != selectedQuestionBankId)
+        {
+            if (!CanViewQuestionBanks || questionBanks.Any(b => b.Id == QueryQuestionBankId.Value))
+            {
+                selectedQuestionBankId = QueryQuestionBankId.Value;
+                await LoadTreeAsync();
+            }
+        }
+    }
+
+    private async Task OnQuestionBankChangedAsync(Guid? value)
+    {
+        selectedQuestionBankId = value;
         await LoadTreeAsync();
     }
 
     private async Task LoadTreeAsync()
     {
+        if (CanViewQuestionBanks && !selectedQuestionBankId.HasValue)
+        {
+            tree = [];
+            visibleRows = [];
+            expandedIds.Clear();
+            return;
+        }
+
         loading = true;
         try
         {
             var result = await KnowledgePointAppService.GetAllAsync(new GetKnowledgePointsInput
             {
+                QuestionBankId = selectedQuestionBankId,
                 Name = filterName
             });
             tree = result.Items;
@@ -217,9 +299,10 @@
         }
     }
 
-    private async Task OpenCreateDialogAsync(Guid? parentId)
+    private async Task OpenCreateDialogAsync(Guid questionBankId, Guid? parentId)
     {
         var parameters = new DialogParameters<KnowledgePointEditDialog>();
+        parameters.Add(x => x.QuestionBankId, questionBankId);
         parameters.Add(x => x.ParentId, parentId);
         var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true };
 
@@ -240,6 +323,7 @@
         var editor = await KnowledgePointAppService.GetEditorAsync(node.Id);
         var parameters = new DialogParameters<KnowledgePointEditDialog>();
         parameters.Add(x => x.Id, node.Id);
+        parameters.Add(x => x.QuestionBankId, editor.QuestionBankId);
         parameters.Add(x => x.ParentId, editor.ParentId);
         parameters.Add(x => x.Name, editor.Name);
         parameters.Add(x => x.ExcludeId, node.Id);
@@ -267,9 +351,16 @@
 
         if (confirmed == true)
         {
-            await KnowledgePointAppService.DeleteAsync(node.Id);
-            Snackbar.Add(L["DeletedSuccessfully"], Severity.Success);
-            await LoadTreeAsync();
+            try
+            {
+                await KnowledgePointAppService.DeleteAsync(node.Id);
+                Snackbar.Add(L["DeletedSuccessfully"], Severity.Success);
+                await LoadTreeAsync();
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"{L["OperationFailed"]}: {ex.GetBaseException().Message}", Severity.Error);
+            }
         }
     }
 }

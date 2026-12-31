@@ -146,7 +146,9 @@ public class ExamDbContext :
             b.ConfigureByConvention();
             b.ConfigureFullAudited();
 
+            b.Property(p => p.QuestionBankId).IsRequired();
             b.Property(p => p.Name).IsRequired().HasMaxLength(KnowledgePointConsts.MaxNameLength);
+            b.HasIndex(p => new { p.QuestionBankId, p.ParentId });
         });
 
         builder.Entity<QuestionOption>(b =>

@@ -1,8 +1,22 @@
 @if (trainConfig) {
-  <app-train
-    [config]="trainConfig"
-    [questionIds]="questionIds"
-    [trainingRecords]="trainingRecords"
-    (backClick)="goBack()"
-  ></app-train>
+  @if (questionIds.length > 0) {
+    <app-train
+      [config]="trainConfig"
+      [questionIds]="questionIds"
+      [trainingRecords]="trainingRecords"
+      (backClick)="goBack()"
+    ></app-train>
+  } @else {
+    <div class="card">
+      <div class="card-header d-flex align-items-center">
+        <span style="cursor: pointer" (click)="goBack()">
+          <i class="fa-solid fa-arrow-left"></i>
+        </span>
+        <span class="ms-3">{{ trainConfig.title }}</span>
+      </div>
+      <div class="card-body">
+        <div class="alert alert-info mb-0">暂无题目</div>
+      </div>
+    </div>
+  }
 }

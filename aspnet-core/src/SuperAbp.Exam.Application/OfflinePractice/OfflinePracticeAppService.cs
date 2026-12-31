@@ -60,20 +60,21 @@ public class OfflinePracticeAppService(
                 from qkp in qkpQueryable
                 join kp in kpQueryable on qkp.KnowledgePointId equals kp.Id
                 where questionIds.Contains(qkp.QuestionId)
-                select new { qkp.QuestionId, kp.Name });
+                select new { qkp.QuestionId, kp.Id, kp.Name });
 
             var knowledgePointMap = kpPairs
                 .GroupBy(x => x.QuestionId)
-                .ToDictionary(g => g.Key, g => g.Select(x => x.Name).ToArray());
+                .ToDictionary(g => g.Key, g => g.Select(x => (x.Id, x.Name)).ToList());
 
             questionDtos = questions.Select(q =>
             {
                 var dto = ObjectMapper.Map<Question, QuestionDetailDto>(q);
                 dto.Options = ObjectMapper.Map<List<QuestionOption>, List<QuestionOptionDto>>(
                     q.Options.OrderBy(o => o.Sort).ToList());
-                if (knowledgePointMap.TryGetValue(q.Id, out var kpNames))
+                if (knowledgePointMap.TryGetValue(q.Id, out var kps))
                 {
-                    dto.KnowledgePoints = kpNames;
+                    dto.KnowledgePointIds = kps.Select(x => x.Id).ToArray();
+                    dto.KnowledgePoints = kps.Select(x => x.Name).ToArray();
                 }
                 return dto;
             }).ToList();

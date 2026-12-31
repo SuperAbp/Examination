@@ -1,0 +1,310 @@
+import { TestBed } from '@angular/core/testing';
+import {
+  FavoriteService,
+  MistakeService,
+  OfflinePracticeService,
+  QuestionBankService,
+  QuestionService,
+  TrainingService,
+} from '@proxy/controllers';
+import { QuestionBankOfflinePackageDto } from '@proxy/question-management/question-banks/models';
+import { of, throwError } from 'rxjs';
+import { offlineDb } from './offline-db';
+import { OfflineSyncService } from './offline-sync.service';
+import { PracticeDataService } from './practice-data.service';
+import { ServerConnectivityService } from './server-connectivity.service';
+
+describe('PracticeDataService - knowledge points & offline cache v2', () => {
+  let service: PracticeDataService;
+  let questionBankServiceSpy: jasmine.SpyObj<QuestionBankService>;
+  let questionServiceSpy: jasmine.SpyObj<QuestionService>;
+  let trainingServiceSpy: jasmine.SpyObj<TrainingService>;
+  let favoriteServiceSpy: jasmine.SpyObj<FavoriteService>;
+  let mistakeServiceSpy: jasmine.SpyObj<MistakeService>;
+  let offlinePracticeServiceSpy: jasmine.SpyObj<OfflinePracticeService>;
+  let offlineSyncSpy: jasmine.SpyObj<OfflineSyncService>;
+  let connectivityStub: { isOffline: boolean };
+
+  const bankId = 'bank-1';
+  const kpRootId = 'kp-root';
+  const kpChildId = 'kp-child';
+  const kpEmptyId = 'kp-empty';
+
+  function buildSamplePackage(version = 3): QuestionBankOfflinePackageDto {
+    return {
+      questionBankId: bankId,
+      contentVersion: version,
+      notModified: false,
+      questionBank: {
+        title: '数据结构题库',
+        remark: '核心考点',
+        contentVersion: version,
+      },
+      questionTypes: [0, 1],
+      knowledgePoints: [
+        {
+          id: kpRootId,
+          name: '线性表',
+          questionCount: 2,
+          trainedCount: 1,
+          children: [
+            {
+              id: kpChildId,
+              parentId: kpRootId,
+              name: '链表',
+              questionCount: 1,
+              trainedCount: 1,
+              children: [],
+            },
+          ],
+        },
+        {
+          id: kpEmptyId,
+          name: '空知识点',
+          questionCount: 0,
+          trainedCount: 0,
+          children: [],
+        },
+      ],
+      questions: [
+        {
+          id: 'q-1',
+          questionBankId: bankId,
+          questionType: 0,
+          content: '单链表逆置',
+          knowledgePointIds: [kpRootId, kpChildId],
+          knowledgePoints: ['线性表', '链表'],
+          options: [],
+        },
+        {
+          id: 'q-2',
+          questionBankId: bankId,
+          questionType: 1,
+          content: '顺序表扩容',
+          knowledgePointIds: [kpRootId],
+          knowledgePoints: ['线性表'],
+          options: [],
+        },
+        {
+          id: 'q-3',
+          questionBankId: bankId,
+          questionType: 0,
+          content: '未绑定知识点的题目',
+          knowledgePointIds: [],
+          knowledgePoints: [],
+          options: [],
+        },
+      ],
+      trainings: [
+        {
+          id: 't-1',
+          questionId: 'q-1',
+          questionBankId: bankId,
+          trainingSource: 1,
+          right: true,
+          updatedAt: '2026-01-01T10:00:00.000Z',
+        },
+      ],
+      favoriteQuestionIds: [],
+    };
+  }
+
+  beforeEach(async () => {
+    await Promise.all(offlineDb.tables.map(table => table.clear()));
+
+    questionBankServiceSpy = jasmine.createSpyObj<QuestionBankService>('QuestionBankService', [
+      'get',
+      'getList',
+      'getQuestionTypes',
+      'getKnowledgePoints',
+      'getOfflinePackage',
+    ]);
+    questionServiceSpy = jasmine.createSpyObj<QuestionService>('QuestionService', [
+      'get',
+      'getIds',
+      'getList',
+    ]);
+    trainingServiceSpy = jasmine.createSpyObj<TrainingService>('TrainingService', [
+      'getList',
+      'create',
+      'setIsRight',
+    ]);
+    favoriteServiceSpy = jasmine.createSpyObj<FavoriteService>('FavoriteService', [
+      'getByQuestionId',
+      'create',
+      'delete',
+      'getList',
+    ]);
+    mistakeServiceSpy = jasmine.createSpyObj<MistakeService>('MistakeService', ['getList']);
+    offlinePracticeServiceSpy = jasmine.createSpyObj<OfflinePracticeService>(
+      'OfflinePracticeService',
+      ['getUserPracticePackage'],
+    );
+    offlineSyncSpy = jasmine.createSpyObj<OfflineSyncService>('OfflineSyncService', [
+      'enqueueTraining',
+      'enqueueFavorite',
+    ]);
+    offlineSyncSpy.enqueueTraining.and.resolveTo();
+    offlineSyncSpy.enqueueFavorite.and.resolveTo();
+    connectivityStub = { isOffline: false };
+
+    TestBed.configureTestingModule({
+      providers: [
+        PracticeDataService,
+        { provide: QuestionBankService, useValue: questionBankServiceSpy },
+        { provide: QuestionService, useValue: questionServiceSpy },
+        { provide: TrainingService, useValue: trainingServiceSpy },
+        { provide: FavoriteService, useValue: favoriteServiceSpy },
+        { provide: MistakeService, useValue: mistakeServiceSpy },
+        { provide: OfflinePracticeService, useValue: offlinePracticeServiceSpy },
+        { provide: OfflineSyncService, useValue: offlineSyncSpy },
+        { provide: ServerConnectivityService, useValue: connectivityStub },
+      ],
+    });
+
+    service = TestBed.inject(PracticeDataService);
+  });
+
+  afterEach(async () => {
+    await Promise.all(offlineDb.tables.map(table => table.clear()));
+  });
+
+  it('computes deduplicated subtree counts offline and updates trainedCount after an offline answer', async () => {
+    questionBankServiceSpy.getOfflinePackage.and.returnValue(of(buildSamplePackage()));
+    questionBankServiceSpy.getKnowledgePoints.and.returnValue(
+      throwError(() => new Error('offline')),
+    );
+
+    await service.downloadQuestionBank(bankId);
+
+    connectivityStub.isOffline = true;
+    const beforeAnswer = await service.getQuestionBankKnowledgePoints(bankId);
+
+    expect(beforeAnswer.length).toBe(2);
+    expect(beforeAnswer[0].id).toBe(kpRootId);
+    expect(beforeAnswer[0].name).toBe('线性表');
+    // q-1 belongs to both kpRootId and kpChildId -> must be deduplicated to 2 total, 1 trained
+    expect(beforeAnswer[0].questionCount).toBe(2);
+    expect(beforeAnswer[0].trainedCount).toBe(1);
+    expect(beforeAnswer[0].children.length).toBe(1);
+    expect(beforeAnswer[0].children[0].id).toBe(kpChildId);
+    expect(beforeAnswer[0].children[0].questionCount).toBe(1);
+    expect(beforeAnswer[0].children[0].trainedCount).toBe(1);
+    expect(beforeAnswer[1].id).toBe(kpEmptyId);
+    expect(beforeAnswer[1].questionCount).toBe(0);
+    expect(beforeAnswer[1].trainedCount).toBe(0);
+
+    await service.saveTrainingAnswer({
+      questionId: 'q-2',
+      questionBankId: bankId,
+      trainingSource: 1,
+      right: true,
+    });
+
+    const afterAnswer = await service.getQuestionBankKnowledgePoints(bankId);
+    expect(afterAnswer[0].trainedCount).toBe(2);
+    expect(afterAnswer[0].children[0].trainedCount).toBe(1);
+  });
+
+  it('filters question ids by knowledge point subtree offline and deduplicates shared questions', async () => {
+    questionBankServiceSpy.getOfflinePackage.and.returnValue(of(buildSamplePackage()));
+    await service.downloadQuestionBank(bankId);
+
+    connectivityStub.isOffline = true;
+
+    const rootIds = await service.getQuestionIds({
+      questionBankId: bankId,
+      knowledgePointId: kpRootId,
+      isFavorite: false,
+    });
+    expect(rootIds.sort()).toEqual(['q-1', 'q-2']);
+
+    const childIds = await service.getQuestionIds({
+      questionBankId: bankId,
+      knowledgePointId: kpChildId,
+      isFavorite: false,
+    });
+    expect(childIds).toEqual(['q-1']);
+
+    const missingIds = await service.getQuestionIds({
+      questionBankId: bankId,
+      knowledgePointId: 'kp-other-bank',
+      isFavorite: false,
+    });
+    expect(missingIds).toEqual([]);
+  });
+
+  it('ignores cached contentVersion and forces full v2 refresh when local cache is v1, and clears knowledge points on cache clear', async () => {
+    // Seed a legacy v1 cache entry (no packageSchemaVersion)
+    await offlineDb.questionBanks.put({
+      id: bankId,
+      title: '旧版缓存题库',
+      contentVersion: 3,
+      questionTypes: [0],
+      questionCount: 1,
+      downloaded: true,
+      downloadedAt: '2026-01-01T00:00:00.000Z',
+    });
+
+    questionBankServiceSpy.getOfflinePackage.and.returnValue(of(buildSamplePackage(3)));
+    questionBankServiceSpy.get.and.returnValue(
+      of({ title: '数据结构题库', contentVersion: 3 }),
+    );
+    questionBankServiceSpy.getQuestionTypes.and.returnValue(of({ items: [0, 1] }));
+
+    // Opening bank detail online when v1 cache has same contentVersion should trigger background upgrade
+    await service.getQuestionBankDetail(bankId);
+    // Allow microtasks of background download to settle
+    await new Promise(resolve => setTimeout(resolve, 20));
+
+    expect(questionBankServiceSpy.getOfflinePackage).toHaveBeenCalledWith(bankId, undefined);
+
+    // Clearing cache removes knowledge points as well
+    await service.clearQuestionBankCache(bankId);
+    connectivityStub.isOffline = true;
+    const afterClear = await service.getQuestionBankKnowledgePoints(bankId);
+    expect(afterClear).toEqual([]);
+  });
+
+  it('returns offline trainings ordered by updatedAt ascending even across fractional seconds and timezone offsets', async () => {
+    await offlineDb.trainings.bulkPut([
+      {
+        key: '1:q-1',
+        id: 't-1',
+        questionId: 'q-1',
+        questionBankId: bankId,
+        trainingSource: 1,
+        right: false,
+        // 10:00:00.500 UTC (later than 10:00:00Z, even though '.' < 'Z' lexicographically)
+        updatedAt: '2026-07-01T10:00:00.5Z',
+      },
+      {
+        key: '1:q-2',
+        id: 't-2',
+        questionId: 'q-2',
+        questionBankId: bankId,
+        trainingSource: 1,
+        right: true,
+        // 09:59:00 UTC expressed in +08:00 (17:59 > 10:00 lexicographically, but earlier in epoch ms)
+        updatedAt: '2026-07-01T17:59:00+08:00',
+      },
+      {
+        key: '1:q-3',
+        id: 't-3',
+        questionId: 'q-3',
+        questionBankId: bankId,
+        trainingSource: 1,
+        right: true,
+        updatedAt: '2026-07-01T10:00:00Z',
+      },
+    ]);
+
+    connectivityStub.isOffline = true;
+    const result = await service.getTrainings({
+      questionBankId: bankId,
+      trainingSource: 1,
+    });
+
+    expect((result.items ?? []).map(t => t.questionId)).toEqual(['q-2', 'q-3', 'q-1']);
+  });
+});

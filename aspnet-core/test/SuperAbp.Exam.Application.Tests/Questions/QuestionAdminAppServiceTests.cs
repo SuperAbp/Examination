@@ -195,4 +195,89 @@ public abstract class QuestionAdminAppServiceTests<TStartupModule> : ExamApplica
 
         exception.Code.ShouldBe(ExamDomainErrorCodes.Questions.CorrectCountError);
     }
+
+    [Fact]
+    public async Task Should_Throw_When_Creating_Question_With_KnowledgePoint_From_Different_Bank()
+    {
+        var exception = await Should.ThrowAsync<BusinessException>(() => _questionAppService.CreateAsync(new QuestionCreateDto
+        {
+            QuestionBankId = _testData.QuestionBank1Id,
+            QuestionType = QuestionType.SingleSelect.Value,
+            Content = "Cross_Bank_KP_Create_Question",
+            KnowledgePointIds = [_testData.KnowledgePointBank2Id],
+            Options =
+            [
+                new QuestionCreateOrUpdateAnswerDto { Content = "Opt A", Right = true },
+                new QuestionCreateOrUpdateAnswerDto { Content = "Opt B", Right = false }
+            ]
+        }));
+
+        exception.Code.ShouldBe(ExamDomainErrorCodes.Questions.KnowledgePointNotInQuestionBank);
+    }
+
+    [Fact]
+    public async Task Should_Validate_And_Clear_KnowledgePoints_When_Moving_Question_Between_Banks()
+    {
+        var created = await _questionAppService.CreateAsync(new QuestionCreateDto
+        {
+            QuestionBankId = _testData.QuestionBank1Id,
+            QuestionType = QuestionType.SingleSelect.Value,
+            Content = "Move_Bank_KP_Question",
+            KnowledgePointIds = [_testData.KnowledgePoint1Id],
+            Options =
+            [
+                new QuestionCreateOrUpdateAnswerDto { Content = "Opt A", Right = true },
+                new QuestionCreateOrUpdateAnswerDto { Content = "Opt B", Right = false }
+            ]
+        });
+
+        var editor = await _questionAppService.GetEditorAsync(created.Id);
+        editor.KnowledgePointIds.ShouldBe([_testData.KnowledgePoint1Id]);
+
+        var options = editor.Answers.ConvertAll(a => new QuestionCreateOrUpdateAnswerDto
+        {
+            Id = a.Id,
+            Content = a.Content,
+            Right = a.Right,
+            Sort = a.Sort,
+            Analysis = a.Analysis
+        }).ToArray();
+
+        // Moving to Bank 2 while keeping Bank 1's knowledge point must fail.
+        var crossBankException = await Should.ThrowAsync<BusinessException>(() => _questionAppService.UpdateAsync(created.Id, new QuestionUpdateDto
+        {
+            QuestionBankId = _testData.QuestionBank2Id,
+            Content = editor.Content,
+            KnowledgePointIds = [_testData.KnowledgePoint1Id],
+            Options = options
+        }));
+        crossBankException.Code.ShouldBe(ExamDomainErrorCodes.Questions.KnowledgePointNotInQuestionBank);
+
+        var afterFailedMove = await _questionAppService.GetEditorAsync(created.Id);
+        afterFailedMove.QuestionBankId.ShouldBe(_testData.QuestionBank1Id);
+        afterFailedMove.KnowledgePointIds.ShouldBe([_testData.KnowledgePoint1Id]);
+
+        // Moving to Bank 2 without specifying knowledge points must clear Bank 1's stale association.
+        await _questionAppService.UpdateAsync(created.Id, new QuestionUpdateDto
+        {
+            QuestionBankId = _testData.QuestionBank2Id,
+            Content = editor.Content,
+            KnowledgePointIds = null,
+            Options = options
+        });
+        var movedEditor = await _questionAppService.GetEditorAsync(created.Id);
+        movedEditor.QuestionBankId.ShouldBe(_testData.QuestionBank2Id);
+        (movedEditor.KnowledgePointIds ?? []).ShouldBeEmpty();
+
+        // Moving/updating with Bank 2's own knowledge point succeeds.
+        await _questionAppService.UpdateAsync(created.Id, new QuestionUpdateDto
+        {
+            QuestionBankId = _testData.QuestionBank2Id,
+            Content = editor.Content,
+            KnowledgePointIds = [_testData.KnowledgePointBank2Id],
+            Options = options
+        });
+        var updatedEditor = await _questionAppService.GetEditorAsync(created.Id);
+        updatedEditor.KnowledgePointIds.ShouldBe([_testData.KnowledgePointBank2Id]);
+    }
 }

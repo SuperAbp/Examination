@@ -56,23 +56,130 @@
       <p>{{ questionBank.remark }}</p>
     </div>
 
-    <div class="section">
-      <h2>自由练习</h2>
-      <button class="btn btn-primary" (click)="start(0)">顺序练习</button>
-      <button class="btn btn-primary" (click)="start(1)">背题模式</button>
+    <div class="section mode-section">
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-3 flex-wrap">
+          <h2 class="mb-0">练习模式</h2>
+          <div class="btn-group" role="group" aria-label="练习模式切换">
+            <button
+              type="button"
+              class="btn btn-sm"
+              [class.btn-primary]="practiceMode === PracticeMode.Practice"
+              [class.btn-outline-primary]="practiceMode !== PracticeMode.Practice"
+              (click)="setPracticeMode(PracticeMode.Practice)"
+            >
+              练题模式
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              [class.btn-primary]="practiceMode === PracticeMode.Memorize"
+              [class.btn-outline-primary]="practiceMode !== PracticeMode.Memorize"
+              (click)="setPracticeMode(PracticeMode.Memorize)"
+            >
+              背题模式
+            </button>
+          </div>
+        </div>
+        <small class="text-muted">切换后应用于下方所有练习入口</small>
+      </div>
     </div>
 
     <div class="section">
-      <h2>题型练习</h2>
-      <div class="content">
-        @for (type of questionTypes; track $index) {
-          <button class="btn btn-primary" (click)="start(0, type)">
-            {{ '::QuestionType:' + type | abpLocalization }}
-          </button>
-        }
-      </div>
+      <h2>全量练习</h2>
+      <button type="button" class="btn btn-primary" (click)="startFull()">
+        {{ practiceMode === PracticeMode.Memorize ? '全量背题' : '开始全量练习' }}
+      </button>
     </div>
+
+    @if (questionTypes.length > 0) {
+      <div class="section">
+        <h2>题型练习</h2>
+        <div class="content d-flex flex-wrap gap-2">
+          @for (type of questionTypes; track type) {
+            <button type="button" class="btn btn-primary" (click)="startByType(type)">
+              {{ '::QuestionType:' + type | abpLocalization }}
+            </button>
+          }
+        </div>
+      </div>
+    }
+
+    @if (knowledgePoints.length > 0) {
+      <div class="section">
+        <h2>知识点专项练习</h2>
+        <div class="kp-tree">
+          <ng-container
+            [ngTemplateOutlet]="kpNodeTemplate"
+            [ngTemplateOutletContext]="{ $implicit: knowledgePoints, depth: 0 }"
+          ></ng-container>
+        </div>
+      </div>
+    }
   </div>
+
+  <ng-template #kpNodeTemplate let-nodes let-depth="depth">
+    @for (node of nodes; track node.id) {
+      <div
+        class="kp-node-row"
+        [class.kp-node-disabled]="node.questionCount === 0"
+        [style.padding-left.px]="depth * 20"
+      >
+        <div class="kp-node-main">
+          @if (node.children?.length > 0) {
+            <button
+              type="button"
+              class="kp-toggle-btn"
+              [attr.aria-label]="isKnowledgePointExpanded(node.id) ? '折叠子节点' : '展开子节点'"
+              (click)="toggleKnowledgePoint(node.id)"
+            >
+              <i
+                class="fa-solid"
+                [class.fa-chevron-down]="isKnowledgePointExpanded(node.id)"
+                [class.fa-chevron-right]="!isKnowledgePointExpanded(node.id)"
+              ></i>
+            </button>
+          } @else {
+            <span class="kp-toggle-spacer"></span>
+          }
+
+          <button
+            type="button"
+            class="kp-name-btn"
+            [disabled]="node.questionCount === 0"
+            (click)="startByKnowledgePoint(node)"
+          >
+            {{ node.name }}
+          </button>
+        </div>
+
+        <div class="kp-node-actions">
+          @if (node.questionCount > 0) {
+            <span class="kp-count text-muted">
+              已练 {{ node.trainedCount }} / {{ node.questionCount }} 题
+            </span>
+          } @else {
+            <span class="kp-count text-muted">0 题</span>
+          }
+          <button
+            type="button"
+            class="btn btn-outline-primary btn-sm"
+            [disabled]="node.questionCount === 0"
+            (click)="startByKnowledgePoint(node)"
+          >
+            {{ practiceMode === PracticeMode.Memorize ? '背题' : '开始练习' }}
+          </button>
+        </div>
+      </div>
+
+      @if (node.children?.length > 0 && isKnowledgePointExpanded(node.id)) {
+        <ng-container
+          [ngTemplateOutlet]="kpNodeTemplate"
+          [ngTemplateOutletContext]="{ $implicit: node.children, depth: depth + 1 }"
+        ></ng-container>
+      }
+    }
+  </ng-template>
 } @else if (loadError) {
   <div class="alert alert-warning d-flex justify-content-between align-items-center">
     <span>{{ loadError }}</span>

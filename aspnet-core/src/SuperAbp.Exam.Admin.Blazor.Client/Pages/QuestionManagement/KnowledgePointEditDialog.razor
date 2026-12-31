@@ -43,6 +43,9 @@
     public Guid Id { get; set; }
 
     [Parameter]
+    public Guid QuestionBankId { get; set; }
+
+    [Parameter]
     public Guid? ParentId { get; set; }
 
     [Parameter]
@@ -56,7 +59,10 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var result = await KnowledgePointAppService.GetAllAsync(new GetKnowledgePointsInput());
+        var result = await KnowledgePointAppService.GetAllAsync(new GetKnowledgePointsInput
+        {
+            QuestionBankId = QuestionBankId
+        });
         parentOptions = [];
         AppendOptions(result.Items, level: 0);
     }
@@ -100,6 +106,7 @@
             {
                 await KnowledgePointAppService.CreateAsync(new KnowledgePointCreateDto
                 {
+                    QuestionBankId = QuestionBankId,
                     ParentId = ParentId,
                     Name = Name.Trim()
                 });

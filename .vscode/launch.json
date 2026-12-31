@@ -1,0 +1,160 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "AuthServer",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build-auth-server",
+      "program": "${workspaceFolder}/aspnet-core/src/SuperAbp.Exam.AuthServer/bin/Debug/net10.0/SuperAbp.Exam.AuthServer.dll",
+      "args": [],
+      "cwd": "${workspaceFolder}/aspnet-core/src/SuperAbp.Exam.AuthServer",
+      "stopAtEntry": false,
+      "serverReadyAction": {
+        "action": "openExternally",
+        "pattern": "\\bNow listening on:\\s+(https?://\\S+)"
+      },
+      "env": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ASPNETCORE_URLS": "https://localhost:44386"
+      },
+      "sourceFileMap": {
+        "/Views": "${workspaceFolder}/aspnet-core/src/SuperAbp.Exam.AuthServer/Views"
+      }
+    },
+    {
+      "name": "Admin.Blazor",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build-admin-blazor",
+      "program": "${workspaceFolder}/aspnet-core/src/SuperAbp.Exam.Admin.Blazor/bin/Debug/net10.0/SuperAbp.Exam.Admin.Blazor.dll",
+      "args": [],
+      "cwd": "${workspaceFolder}/aspnet-core/src/SuperAbp.Exam.Admin.Blazor",
+      "stopAtEntry": false,
+      "serverReadyAction": {
+        "action": "openExternally",
+        "pattern": "\\bNow listening on:\\s+(https?://\\S+)"
+      },
+      "env": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ASPNETCORE_URLS": "https://localhost:44390"
+      }
+    },
+    {
+      "name": "Admin.HttpApi.Host",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build-admin-http-api-host",
+      "program": "${workspaceFolder}/aspnet-core/src/SuperAbp.Exam.Admin.HttpApi.Host/bin/Debug/net10.0/SuperAbp.Exam.Admin.HttpApi.Host.dll",
+      "args": [],
+      "cwd": "${workspaceFolder}/aspnet-core/src/SuperAbp.Exam.Admin.HttpApi.Host",
+      "stopAtEntry": false,
+      "serverReadyAction": {
+        "action": "openExternally",
+        "pattern": "\\bNow listening on:\\s+(https?://\\S+)"
+      },
+      "env": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ASPNETCORE_URLS": "https://localhost:44388"
+      },
+      "sourceFileMap": {
+        "/Views": "${workspaceFolder}/aspnet-core/src/SuperAbp.Exam.Admin.HttpApi.Host/Views"
+      }
+    },
+    {
+      "name": "HttpApi.Host",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build-http-api-host",
+      "program": "${workspaceFolder}/aspnet-core/src/SuperAbp.Exam.HttpApi.Host/bin/Debug/net10.0/SuperAbp.Exam.HttpApi.Host.dll",
+      "args": [],
+      "cwd": "${workspaceFolder}/aspnet-core/src/SuperAbp.Exam.HttpApi.Host",
+      "stopAtEntry": false,
+      "serverReadyAction": {
+        "action": "openExternally",
+        "pattern": "\\bNow listening on:\\s+(https?://\\S+)"
+      },
+      "env": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ASPNETCORE_URLS": "https://localhost:44389"
+      },
+      "sourceFileMap": {
+        "/Views": "${workspaceFolder}/aspnet-core/src/SuperAbp.Exam.HttpApi.Host/Views"
+      }
+    },
+    {
+      "name": "BackgroundServices",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build-background-services",
+      "program": "${workspaceFolder}/aspnet-core/src/SuperAbp.Exam.BackgroundServices/bin/Debug/net10.0/SuperAbp.Exam.BackgroundServices.dll",
+      "args": [],
+      "cwd": "${workspaceFolder}/aspnet-core/src/SuperAbp.Exam.BackgroundServices",
+      "stopAtEntry": false,
+      "env": {
+        "DOTNET_ENVIRONMENT": "Development"
+      }
+    },
+    {
+      "name": "DbMigrator",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build-db-migrator",
+      "program": "${workspaceFolder}/aspnet-core/src/SuperAbp.Exam.DbMigrator/bin/Debug/net10.0/SuperAbp.Exam.DbMigrator.dll",
+      "args": [],
+      "cwd": "${workspaceFolder}/aspnet-core/src/SuperAbp.Exam.DbMigrator",
+      "stopAtEntry": false,
+      "console": "integratedTerminal",
+      "env": {
+        "DOTNET_ENVIRONMENT": "Development"
+      }
+    },
+    {
+      "name": "Angular Admin (Edge)",
+      "type": "msedge",
+      "request": "launch",
+      "preLaunchTask": "start-angular-admin",
+      "url": "http://localhost:4200",
+      "webRoot": "${workspaceFolder}/angular-admin"
+    },
+    {
+      "name": "Angular Web (Edge)",
+      "type": "msedge",
+      "request": "launch",
+      "preLaunchTask": "start-angular-web",
+      "url": "http://localhost:4201",
+      "webRoot": "${workspaceFolder}/angular-web"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "后端: AuthServer + Admin.Blazor + HttpApi.Host",
+      "configurations": [
+        "AuthServer",
+        "Admin.Blazor",
+        "HttpApi.Host"
+      ],
+      "stopAll": true
+    },
+    {
+      "name": "后端: AuthServer + Admin.HttpApi.Host + HttpApi.Host",
+      "configurations": [
+        "AuthServer",
+        "Admin.HttpApi.Host",
+        "HttpApi.Host"
+      ],
+      "stopAll": true
+    },
+    {
+      "name": "全栈: 后端 + Angular Admin + Angular Web",
+      "configurations": [
+        "AuthServer",
+        "Admin.HttpApi.Host",
+        "HttpApi.Host",
+        "Angular Admin (Edge)",
+        "Angular Web (Edge)"
+      ],
+      "stopAll": true
+    }
+  ]
+}

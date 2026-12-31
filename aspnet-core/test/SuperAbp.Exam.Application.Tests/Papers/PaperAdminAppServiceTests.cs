@@ -8,6 +8,7 @@ using SuperAbp.Exam.Admin.PaperManagement.Papers;
 using SuperAbp.Exam.PaperManagement.Papers;
 using SuperAbp.Exam.Permissions;
 using SuperAbp.Exam.QuestionManagement.Questions;
+using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Domain.Entities;
 using Volo.Abp.Modularity;
@@ -363,5 +364,101 @@ public abstract class PaperAdminAppServiceTests<TStartupModule> : ExamApplicatio
         serviceType.GetMethod(nameof(PaperAdminAppService.DeleteAsync))?
             .GetCustomAttribute<AuthorizeAttribute>()?.Policy
             .ShouldBe(ExamPermissions.Papers.Delete);
+    }
+
+    [Fact]
+    public async Task Should_Throw_When_Creating_Random_Paper_With_Cross_Bank_KnowledgePoint_Rule()
+    {
+        var exception = await Should.ThrowAsync<BusinessException>(() => _paperAppService.CreateAsync(new PaperCreateDto
+        {
+            Name = "Cross Bank KP Rule Paper Create",
+            PaperType = PaperType.Random.Value,
+            Sections =
+            [
+                new PaperSectionDto
+                {
+                    Title = "Section 1",
+                    ScoreEach = 2m,
+                    Order = 0,
+                    PaperQuestionRules =
+                    [
+                        new PaperQuestionRuleDto
+                        {
+                            QuestionBankId = _testData.QuestionBank1Id,
+                            QuestionType = QuestionType.SingleSelect.Value,
+                            KnowledgePointId = _testData.KnowledgePointBank2Id,
+                            Count = 1,
+                            Score = 2m
+                        }
+                    ]
+                }
+            ]
+        }));
+
+        exception.Code.ShouldBe(ExamDomainErrorCodes.Papers.KnowledgePointNotInQuestionBank);
+    }
+
+    [Fact]
+    public async Task Should_Throw_When_Updating_Random_Paper_With_Cross_Bank_KnowledgePoint_Rule()
+    {
+        var created = await _paperAppService.CreateAsync(new PaperCreateDto
+        {
+            Name = "Cross Bank KP Rule Paper Update",
+            PaperType = PaperType.Random.Value,
+            Sections =
+            [
+                new PaperSectionDto
+                {
+                    Title = "Section 1",
+                    ScoreEach = 2m,
+                    Order = 0,
+                    PaperQuestionRules =
+                    [
+                        new PaperQuestionRuleDto
+                        {
+                            QuestionBankId = _testData.QuestionBank1Id,
+                            QuestionType = QuestionType.SingleSelect.Value,
+                            KnowledgePointId = _testData.KnowledgePoint1Id,
+                            Count = 1,
+                            Score = 2m
+                        }
+                    ]
+                }
+            ]
+        });
+
+        var editor = await _paperAppService.GetEditorAsync(created.Id);
+        var sectionId = editor.Sections[0].Id;
+        var ruleId = editor.Sections[0].PaperQuestionRules[0].Id;
+
+        var exception = await Should.ThrowAsync<BusinessException>(() => _paperAppService.UpdateAsync(created.Id, new PaperUpdateDto
+        {
+            Name = "Cross Bank KP Rule Paper Update",
+            PaperType = PaperType.Random.Value,
+            Sections =
+            [
+                new PaperSectionDto
+                {
+                    Id = sectionId,
+                    Title = "Section 1",
+                    ScoreEach = 2m,
+                    Order = 0,
+                    PaperQuestionRules =
+                    [
+                        new PaperQuestionRuleDto
+                        {
+                            Id = ruleId,
+                            QuestionBankId = _testData.QuestionBank1Id,
+                            QuestionType = QuestionType.SingleSelect.Value,
+                            KnowledgePointId = _testData.KnowledgePointBank2Id,
+                            Count = 1,
+                            Score = 2m
+                        }
+                    ]
+                }
+            ]
+        }));
+
+        exception.Code.ShouldBe(ExamDomainErrorCodes.Papers.KnowledgePointNotInQuestionBank);
     }
 }

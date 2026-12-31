@@ -20,6 +20,7 @@ import { SingleChoiceComponent } from '@shared/components/single-choice/single-c
 import { MultipleChoiceComponent } from '@shared/components/multiple-choice/multiple-choice.component';
 import { FillBlankComponent } from '@shared/components/fill-blank/fill-blank.component';
 import { AnswerSubmission } from '@shared/components/choice-answer';
+import { parseTimestampMs, PracticeMode } from '../../../offline/offline-db';
 import { PracticeDataService } from '../../../offline/practice-data.service';
 
 export interface TrainConfig {
@@ -57,6 +58,8 @@ export class TrainComponent implements OnChanges {
   isFavorited = false;
   correctQuestionIds: Set<string> = new Set();
   incorrectQuestionIds: Set<string> = new Set();
+  private activeCorrectQuestionIds: Set<string> = new Set();
+  private activeIncorrectQuestionIds: Set<string> = new Set();
   trainingRecordIds: Map<string, string> = new Map();
 
   private readonly practiceData = inject(PracticeDataService);
@@ -87,14 +90,16 @@ export class TrainComponent implements OnChanges {
     if (changes['questionIds']) {
       this.initializeQuestions();
     }
+
+    if (changes['trainingRecords'] || changes['questionIds'] || changes['config']) {
+      this.rebuildActiveQuestionStatusSets();
+    }
   }
 
   private initializeTrainingRecords(): void {
     this.correctQuestionIds.clear();
     this.incorrectQuestionIds.clear();
     this.trainingRecordIds.clear();
-
-    let lastTrainedQuestionId: string | null = null;
 
     this.trainingRecords.forEach(training => {
       this.trainingRecordIds.set(training.questionId, training.id);
@@ -104,32 +109,50 @@ export class TrainComponent implements OnChanges {
       } else {
         this.incorrectQuestionIds.add(training.questionId);
       }
-
-      lastTrainedQuestionId = training.questionId;
     });
 
-    // 如果有题目且还没选中，自动选择第一题或最后答题
-    if (this.questionIds.length > 0 && !this.selectedQuestionId) {
-      this.selectInitialQuestion(lastTrainedQuestionId);
-    }
+    this.initializeQuestions();
   }
 
   private initializeQuestions(): void {
-    // 如果有题目且还没选中，自动选择第一题
+    // 如果有题目且还没选中，自动选择当前题目集内的最后答题或第一题
     if (this.questionIds.length > 0 && !this.selectedQuestionId) {
-      const lastTrainedQuestionId = this.getLastTrainedQuestionId();
-      this.selectInitialQuestion(lastTrainedQuestionId);
+      this.selectInitialQuestion(this.getLastTrainedQuestionId());
     }
   }
 
   private getLastTrainedQuestionId(): string | null {
-    if (this.trainingRecords.length === 0) return null;
-    return this.trainingRecords[this.trainingRecords.length - 1]?.questionId || null;
+    if (this.trainingRecords.length === 0 || this.questionIds.length === 0) {
+      return null;
+    }
+
+    const activeQuestionIdSet = new Set(this.questionIds);
+    let bestQuestionId: string | null = null;
+    let bestTimestampMs: number | null = null;
+
+    for (const training of this.trainingRecords) {
+      if (!training.questionId || !activeQuestionIdSet.has(training.questionId)) {
+        continue;
+      }
+
+      const currentMs = parseTimestampMs(training.updatedAt);
+      const shouldReplace =
+        bestQuestionId === null ||
+        (currentMs !== null && (bestTimestampMs === null || currentMs >= bestTimestampMs)) ||
+        (currentMs === null && bestTimestampMs === null);
+
+      if (shouldReplace) {
+        bestQuestionId = training.questionId;
+        bestTimestampMs = currentMs;
+      }
+    }
+
+    return bestQuestionId;
   }
 
   private selectInitialQuestion(lastTrainedQuestionId: string | null): void {
     // mode为1(背题模式)时，从第一题开始；否则跳转到最新答题
-    if (this.config.mode === 1) {
+    if (this.config.mode === PracticeMode.Memorize) {
       if (this.questionIds.length > 0) {
         this.onQuestionNumberSelected(this.questionIds[0]);
       }
@@ -160,7 +183,7 @@ export class TrainComponent implements OnChanges {
 
     await this.checkFavoriteState(questionId);
 
-    if (this.config.mode === 1) {
+    if (this.config.mode === PracticeMode.Memorize) {
       this.showAnalysis = true;
     }
     this.cdr.markForCheck();
@@ -198,6 +221,7 @@ export class TrainComponent implements OnChanges {
       this.incorrectQuestionIds.add(this.selectedQuestionId);
       this.correctQuestionIds.delete(this.selectedQuestionId);
     }
+    this.rebuildActiveQuestionStatusSets();
 
     const trainingRecordId = this.trainingRecordIds.get(this.selectedQuestionId);
 
@@ -287,11 +311,26 @@ export class TrainComponent implements OnChanges {
     this.cdr.markForCheck();
   }
 
+  private rebuildActiveQuestionStatusSets(): void {
+    if (!this.config || this.config.mode === PracticeMode.Memorize) {
+      this.activeCorrectQuestionIds = new Set();
+      this.activeIncorrectQuestionIds = new Set();
+      return;
+    }
+    const activeIds = new Set(this.questionIds);
+    this.activeCorrectQuestionIds = new Set(
+      Array.from(this.correctQuestionIds).filter(id => activeIds.has(id)),
+    );
+    this.activeIncorrectQuestionIds = new Set(
+      Array.from(this.incorrectQuestionIds).filter(id => activeIds.has(id)),
+    );
+  }
+
   getCorrectQuestionIds(): Set<string> {
-    return this.config.mode === 1 ? new Set() : this.correctQuestionIds;
+    return this.activeCorrectQuestionIds;
   }
 
   getIncorrectQuestionIds(): Set<string> {
-    return this.config.mode === 1 ? new Set() : this.incorrectQuestionIds;
+    return this.activeIncorrectQuestionIds;
   }
 }

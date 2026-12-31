@@ -6,6 +6,7 @@ using SuperAbp.Exam.Favorites;
 using SuperAbp.Exam.Mistakes;
 using SuperAbp.Exam.OfflinePractice;
 using SuperAbp.Exam.QuestionManagement.QuestionBanks;
+using SuperAbp.Exam.QuestionManagement.Questions;
 using SuperAbp.Exam.TrainingManagement;
 using Volo.Abp.Modularity;
 using Xunit;
@@ -23,6 +24,8 @@ public abstract class OfflinePracticeAppServiceTests<TStartupModule> : ExamAppli
     private readonly ITrainingRepository _trainingRepository;
     private readonly IMistakeRepository _mistakeRepository;
     private readonly IFavoriteRepository _favoriteRepository;
+    private readonly IQuestionRepository _questionRepository;
+    private readonly QuestionManager _questionManager;
 
     protected OfflinePracticeAppServiceTests()
     {
@@ -34,11 +37,18 @@ public abstract class OfflinePracticeAppServiceTests<TStartupModule> : ExamAppli
         _trainingRepository = GetRequiredService<ITrainingRepository>();
         _mistakeRepository = GetRequiredService<IMistakeRepository>();
         _favoriteRepository = GetRequiredService<IFavoriteRepository>();
+        _questionRepository = GetRequiredService<IQuestionRepository>();
+        _questionManager = GetRequiredService<QuestionManager>();
     }
 
     [Fact]
     public async Task Should_Get_QuestionBank_Offline_Package_And_Support_NotModified()
     {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var q11 = await _questionRepository.GetAsync(_testData.Question11Id);
+            await _questionManager.SetKnowledgePointAsync(q11, [_testData.KnowledgePoint11Id]);
+        });
         await _favoriteAppService.CreateAsync(_testData.Question11Id);
 
         var package = await _questionBankAppService.GetOfflinePackageAsync(_testData.QuestionBank1Id);
@@ -47,7 +57,16 @@ public abstract class OfflinePracticeAppServiceTests<TStartupModule> : ExamAppli
         package.QuestionBank.ShouldNotBeNull();
         package.ContentVersion.ShouldBeGreaterThanOrEqualTo(1);
         package.Questions.Count.ShouldBeGreaterThan(0);
-        package.Questions.ShouldContain(q => q.Id == _testData.Question11Id && q.Options.Count > 0);
+        package.Questions.ShouldContain(q =>
+            q.Id == _testData.Question11Id
+            && q.Options.Count > 0
+            && q.KnowledgePointIds.Contains(_testData.KnowledgePoint11Id)
+            && q.KnowledgePoints.Contains(_testData.KnowledgePoint11Name));
+        package.KnowledgePoints.Count.ShouldBe(2);
+        var kp1Node = package.KnowledgePoints.Single(k => k.Id == _testData.KnowledgePoint1Id);
+        kp1Node.QuestionCount.ShouldBe(1);
+        kp1Node.TrainedCount.ShouldBe(1);
+        kp1Node.Children.Single().Id.ShouldBe(_testData.KnowledgePoint11Id);
         package.QuestionTypes.Count.ShouldBeGreaterThan(0);
         package.FavoriteQuestionIds.ShouldContain(_testData.Question11Id);
 

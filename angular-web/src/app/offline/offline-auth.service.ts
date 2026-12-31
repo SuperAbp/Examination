@@ -104,6 +104,7 @@ export class OfflineAuthService {
         [
           offlineDb.meta,
           offlineDb.questionBanks,
+          offlineDb.knowledgePoints,
           offlineDb.questions,
           offlineDb.trainings,
           offlineDb.favorites,
@@ -114,6 +115,7 @@ export class OfflineAuthService {
           await Promise.all([
             offlineDb.meta.clear(),
             offlineDb.questionBanks.clear(),
+            offlineDb.knowledgePoints.clear(),
             offlineDb.questions.clear(),
             offlineDb.trainings.clear(),
             offlineDb.favorites.clear(),

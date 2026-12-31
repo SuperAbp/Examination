@@ -1,18 +1,22 @@
 ﻿using SuperAbp.Exam.ExamManagement.Exams;
+using SuperAbp.Exam.KnowledgePoints;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Volo.Abp;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Domain.Services;
 
 namespace SuperAbp.Exam.PaperManagement.Papers;
 
 public class PaperManager(IPaperRepository paperRepository,
-    IExamRepository examRepository) : DomainService
+    IExamRepository examRepository,
+    IKnowledgePointRepository knowledgePointRepository) : DomainService
 {
     protected IPaperRepository PaperRepository => paperRepository;
     protected IExamRepository ExamRepository => examRepository;
+    protected IKnowledgePointRepository KnowledgePointRepository => knowledgePointRepository;
 
     public virtual async Task<Paper> CreateAsync(PaperType paperType, string name, bool manualReview)
     {
@@ -87,5 +91,33 @@ public class PaperManager(IPaperRepository paperRepository,
         }
 
         await PaperRepository.UpdateManyAsync(papers);
+    }
+
+    /// <summary>
+    /// 校验随机组卷规则中的知识点均属于对应题库
+    /// </summary>
+    public virtual async Task ValidateKnowledgePointRulesAsync(
+        IEnumerable<(Guid QuestionBankId, Guid KnowledgePointId)> rules)
+    {
+        List<(Guid QuestionBankId, Guid KnowledgePointId)> ruleList = rules.ToList();
+        if (ruleList.Count == 0)
+        {
+            return;
+        }
+
+        List<Guid> knowledgePointIds = ruleList
+            .Select(r => r.KnowledgePointId)
+            .Distinct()
+            .ToList();
+        Dictionary<Guid, Guid> knowledgePointBankMap = (await KnowledgePointRepository.GetListAsync(kp => knowledgePointIds.Contains(kp.Id)))
+            .ToDictionary(kp => kp.Id, kp => kp.QuestionBankId);
+
+        foreach ((Guid questionBankId, Guid knowledgePointId) in ruleList)
+        {
+            if (!knowledgePointBankMap.TryGetValue(knowledgePointId, out Guid bankId) || bankId != questionBankId)
+            {
+                throw new BusinessException(ExamDomainErrorCodes.Papers.KnowledgePointNotInQuestionBank);
+            }
+        }
     }
 }

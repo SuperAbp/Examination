@@ -19,6 +19,13 @@ namespace SuperAbp.Exam.QuestionManagement.QuestionBanks
         Task<ListResultDto<int>> GetQuestionTypesAsync(Guid id);
 
         /// <summary>
+        /// 题库下的知识点树（含子树去重题数与已练数）
+        /// </summary>
+        /// <param name="id">题库Id</param>
+        /// <returns></returns>
+        Task<ListResultDto<QuestionBankKnowledgePointNodeDto>> GetKnowledgePointsAsync(Guid id);
+
+        /// <summary>
         /// 列表
         /// </summary>
         /// <param name="input">查询条件</param>

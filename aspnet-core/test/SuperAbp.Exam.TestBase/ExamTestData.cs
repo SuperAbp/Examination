@@ -74,6 +74,8 @@ public class ExamTestData : ISingletonDependency
     public string KnowledgePoint11Name = "KnowledgePoint11的Name";
     public Guid KnowledgePoint2Id = Guid.NewGuid();
     public string KnowledgePoint2Name = "KnowledgePoint2的Name";
+    public Guid KnowledgePointBank2Id = Guid.NewGuid();
+    public string KnowledgePointBank2Name = "KnowledgePointBank2的Name";
 
     public Guid QuestionBank1Id = Guid.NewGuid();
     public Guid QuestionBank2Id = Guid.NewGuid();

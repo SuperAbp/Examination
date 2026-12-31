@@ -45,11 +45,10 @@ else if (isAuthorized)
                             <MudSelectItem Value="@((int?)type.Key)">@L[$"QuestionType:{type.Key}"]</MudSelectItem>
                         }
                     </MudSelect>
-                    <MudSelect @bind-Value="questionBankId"
+                    <MudSelect Value="questionBankId"
+                               ValueChanged="OnQuestionBankChangedAsync"
                                T="Guid?"
                                Label="@L["QuestionBank"]"
-                               SearchBox="true"
-                               CloseOnSelect="true"
                                Style="min-width: 220px;">
                         @foreach (var questionBank in questionBanks)
                         {
@@ -65,6 +64,8 @@ else if (isAuthorized)
                            MultiSelection="true"
                            @bind-SelectedValues="selectedKnowledgePointIds"
                            ToStringFunc="@KnowledgePointToString"
+                           Disabled="@(!questionBankId.HasValue)"
+                           Placeholder="@(questionBankId.HasValue ? string.Empty : L["PleaseSelectQuestionBankFirst"].Value)"
                            Label="@L["KnowledgePoint"]">
                     @foreach (var knowledgePoint in knowledgePointOptions)
                     {
@@ -220,6 +221,7 @@ else if (isAuthorized)
     }
 
     private Guid? questionBankId;
+    private bool canViewKnowledgePoints;
     private bool fixedOrder = true;
     private int requiredAnswerCount = 1;
     private IReadOnlyCollection<Guid> selectedKnowledgePointIds = Array.Empty<Guid>();
@@ -245,7 +247,7 @@ else if (isAuthorized)
             }
 
             var canViewQuestionBanks = (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.QuestionBanks.Default)).Succeeded;
-            var canViewKnowledgePoints = (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.KnowledgePoints.Default)).Succeeded;
+            canViewKnowledgePoints = (await Authorization.AuthorizeAsync(authState.User, ExamPermissions.KnowledgePoints.Default)).Succeeded;
 
             questionTypes = await OptionAppService.GetQuestionTypes();
 
@@ -259,15 +261,10 @@ else if (isAuthorized)
                 questionBanks = banks.Items.ToList();
             }
 
-            if (canViewKnowledgePoints)
-            {
-                var knowledgePoints = await KnowledgePointAppService.GetAllAsync(new GetKnowledgePointsInput());
-                knowledgePointOptions = FlattenKnowledgePoints(knowledgePoints.Items, 0);
-            }
-
             if (IsEditMode)
             {
                 var editor = await QuestionAppService.GetEditorAsync(Id!.Value);
+                await LoadKnowledgePointsAsync(editor.QuestionBankId);
                 ApplyEditor(editor);
             }
         }
@@ -279,6 +276,33 @@ else if (isAuthorized)
         {
             loading = false;
         }
+    }
+
+    private async Task OnQuestionBankChangedAsync(Guid? value)
+    {
+        if (questionBankId == value)
+        {
+            return;
+        }
+
+        questionBankId = value;
+        selectedKnowledgePointIds = Array.Empty<Guid>();
+        await LoadKnowledgePointsAsync(value);
+    }
+
+    private async Task LoadKnowledgePointsAsync(Guid? targetQuestionBankId)
+    {
+        if (!canViewKnowledgePoints || !targetQuestionBankId.HasValue)
+        {
+            knowledgePointOptions = [];
+            return;
+        }
+
+        var knowledgePoints = await KnowledgePointAppService.GetAllAsync(new GetKnowledgePointsInput
+        {
+            QuestionBankId = targetQuestionBankId.Value
+        });
+        knowledgePointOptions = KnowledgePointTreeHelper.Flatten(knowledgePoints.Items);
     }
 
     private void ApplyEditor(GetQuestionForEditorOutput editor)
@@ -494,28 +518,10 @@ else if (isAuthorized)
             : DisplayHelpers.CharLabel(index) + ". " + content;
     }
 
-    private List<KnowledgePointOption> FlattenKnowledgePoints(IEnumerable<KnowledgePointNodeDto> nodes, int level)
-    {
-        var result = new List<KnowledgePointOption>();
-        foreach (var node in nodes)
-        {
-            var label = string.Concat(Enumerable.Repeat("　", level)) + node.Name;
-            result.Add(new KnowledgePointOption(node.Id, label));
-            if (node.Children is { Count: > 0 })
-            {
-                result.AddRange(FlattenKnowledgePoints(node.Children, level + 1));
-            }
-        }
-
-        return result;
-    }
-
     private string KnowledgePointToString(Guid id)
     {
         return knowledgePointOptions.FirstOrDefault(option => option.Id == id)?.Label.Trim() ?? id.ToString();
     }
-
-    private sealed record KnowledgePointOption(Guid Id, string Label);
 
     private sealed class QuestionOptionEditModel
     {

@@ -66,6 +66,11 @@ public class ExamMenuContributor : IMenuContributor
             l["Menu:QuestionBanks"],
             "/question-management/question-banks"
         ).RequirePermissions(ExamPermissions.QuestionBanks.Default));
+        questionManagement.AddItem(new ApplicationMenuItem(
+            ExamMenus.KnowledgePoints,
+            l["Menu:KnowledgePoints"],
+            "/question-management/knowledge-points"
+        ).RequirePermissions(ExamPermissions.KnowledgePoints.Default));
         context.Menu.AddItem(questionManagement);
 
         var paperManagement = new ApplicationMenuItem(
@@ -113,11 +118,6 @@ public class ExamMenuContributor : IMenuContributor
             l["Menu:AnnouncementCategories"],
             "/sys/announcement-categories"
         ).RequirePermissions(ExamPermissions.AnnouncementCategories.Default));
-        system.AddItem(new ApplicationMenuItem(
-            ExamMenus.SystemKnowledgePoints,
-            l["Menu:KnowledgePoints"],
-            "/sys/knowledge-points"
-        ).RequirePermissions(ExamPermissions.KnowledgePoints.Default));
         system.AddItem(new ApplicationMenuItem(
             ExamMenus.SystemNotifications,
             l["Menu:Notifications"],

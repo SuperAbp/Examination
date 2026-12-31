@@ -17,6 +17,8 @@ public class QuestionBankOfflinePackageDto
 
     public IReadOnlyList<int> QuestionTypes { get; set; } = [];
 
+    public IReadOnlyList<QuestionBankKnowledgePointNodeDto> KnowledgePoints { get; set; } = [];
+
     public IReadOnlyList<QuestionDetailDto> Questions { get; set; } = [];
 
     public IReadOnlyList<TrainingListDto> Trainings { get; set; } = [];

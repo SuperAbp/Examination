@@ -13,7 +13,10 @@ using static SuperAbp.Exam.Admin.PaperManagement.Papers.PaperCreateOrUpdateDtoBa
 namespace SuperAbp.Exam.Admin.PaperManagement.Papers
 {
     [Authorize(ExamPermissions.Papers.Default)]
-    public class PaperAdminAppService(IPaperRepository paperRepository, PaperManager paperManager, IQuestionRepository questionRepository)
+    public class PaperAdminAppService(
+        IPaperRepository paperRepository,
+        PaperManager paperManager,
+        IQuestionRepository questionRepository)
         : ExamAppService, IPaperAdminAppService
     {
         public virtual async Task<PagedResultDto<PaperListDto>> GetListAsync(GetPapersInput input)
@@ -52,6 +55,7 @@ namespace SuperAbp.Exam.Admin.PaperManagement.Papers
         public virtual async Task<PaperListDto> CreateAsync(PaperCreateDto input)
         {
             PaperType paperType = PaperType.FromValue(input.PaperType);
+            await ValidateRandomRulesAsync(paperType, input.Sections);
             bool manualReview = await CalculateManualReviewAsync(paperType, input.Sections);
             Paper paper = await paperManager.CreateAsync(paperType, input.Name, manualReview);
             paper.Description = input.Description;
@@ -67,6 +71,7 @@ namespace SuperAbp.Exam.Admin.PaperManagement.Papers
         public virtual async Task<PaperListDto> UpdateAsync(Guid id, PaperUpdateDto input)
         {
             Paper paper = await paperRepository.GetAsync(id);
+            await ValidateRandomRulesAsync(paper.PaperType, input.Sections);
             await paperManager.SetNameAsync(paper, input.Name);
             paper.Description = input.Description;
 
@@ -76,6 +81,21 @@ namespace SuperAbp.Exam.Admin.PaperManagement.Papers
 
             await paperRepository.UpdateAsync(paper);
             return ObjectMapper.Map<Paper, PaperListDto>(paper);
+        }
+
+        protected virtual async Task ValidateRandomRulesAsync(PaperType paperType, PaperSectionDto[] sections)
+        {
+            if (paperType != PaperType.Random)
+            {
+                return;
+            }
+
+            IEnumerable<(Guid QuestionBankId, Guid KnowledgePointId)> rulesWithKnowledgePoint = sections
+                .SelectMany(s => s.PaperQuestionRules)
+                .Where(r => r.KnowledgePointId.HasValue)
+                .Select(r => (r.QuestionBankId, r.KnowledgePointId!.Value));
+
+            await paperManager.ValidateKnowledgePointRulesAsync(rulesWithKnowledgePoint);
         }
 
         protected virtual async Task<bool> CalculateManualReviewAsync(PaperType paperType, PaperSectionDto[] sections)

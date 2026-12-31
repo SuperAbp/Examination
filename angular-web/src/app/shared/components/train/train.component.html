@@ -24,12 +24,20 @@
       </div>
       <div class="card-body">
         @if (selectedQuestion) {
-          <div class="fs-5 mb-3">
+          <div class="fs-5 mb-2">
             <span class="badge bg-secondary me-1">
               {{ '::QuestionType:' + selectedQuestion.questionType | abpLocalization }}
             </span>
             {{ getCurrentQuestionIndex() }}、{{ selectedQuestion.content }}
           </div>
+
+          @if (selectedQuestion.knowledgePoints?.length) {
+            <div class="d-flex flex-wrap gap-1 mb-3">
+              @for (kp of selectedQuestion.knowledgePoints; track $index) {
+                <span class="badge bg-light text-secondary border">{{ kp }}</span>
+              }
+            </div>
+          }
 
           @if (selectedQuestion.questionType === 0 || selectedQuestion.questionType === 2) {
             <app-single-choice
