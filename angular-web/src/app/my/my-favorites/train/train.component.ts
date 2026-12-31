@@ -4,7 +4,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { GetQuestionsInput } from '@proxy/question-management/questions';
 import { GetTrainsInput, TrainingListDto } from '@proxy/training-management';
 import { TrainComponent, TrainConfig } from '@shared/components/train';
-import { parsePracticeMode, PracticeMode, PracticeModeValue } from '../../../offline/offline-db';
+import { buildTrainingPositionKey, TrainingSource } from '../../../offline/offline-db';
 import { PracticeDataService } from '../../../offline/practice-data.service';
 
 @Component({
@@ -15,7 +15,6 @@ import { PracticeDataService } from '../../../offline/practice-data.service';
   imports: [TrainComponent],
 })
 export class MyFavoritesTrainComponent implements OnInit {
-  mode: PracticeModeValue = PracticeMode.Practice;
   type?: number;
   questionId?: string;
   questionContent?: string;
@@ -31,8 +30,8 @@ export class MyFavoritesTrainComponent implements OnInit {
 
   constructor() {
     this.activatedRoute.queryParams.subscribe(queryParams => {
-      this.mode = parsePracticeMode(queryParams['mode']);
-      this.type = queryParams['type'] ? +queryParams['type'] : undefined;
+      const rawType = queryParams['type'];
+      this.type = rawType !== undefined && rawType !== '' ? +rawType : undefined;
       this.questionId = queryParams['questionId'];
       this.questionContent = queryParams['questionContent'];
     });
@@ -40,9 +39,14 @@ export class MyFavoritesTrainComponent implements OnInit {
 
   async ngOnInit(): Promise<void> {
     this.trainConfig = {
-      trainingSource: 2,
+      trainingSource: TrainingSource.Favorite,
       title: this.localizationService.instant('::MyFavorite'),
-      mode: this.mode,
+      positionKey: buildTrainingPositionKey({
+        source: TrainingSource.Favorite,
+        questionId: this.questionId,
+        type: this.type,
+        questionContent: this.questionContent,
+      }),
     };
 
     const getQuestionsInput: GetQuestionsInput = {
@@ -68,20 +72,6 @@ export class MyFavoritesTrainComponent implements OnInit {
     this.questionIds = questionIds;
     this.trainingRecords = trainingResult.items ?? [];
     this.cdr.markForCheck();
-  }
-
-  onModeChange(mode: PracticeModeValue): void {
-    this.mode = mode;
-    if (this.trainConfig) {
-      this.trainConfig = { ...this.trainConfig, mode };
-    }
-    this.cdr.markForCheck();
-    void this.router.navigate([], {
-      relativeTo: this.activatedRoute,
-      queryParams: { mode },
-      queryParamsHandling: 'merge',
-      replaceUrl: true,
-    });
   }
 
   goBack(): void {

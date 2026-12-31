@@ -16,6 +16,8 @@ describe('TrainComponent', () => {
       'isFavorite',
       'saveTrainingAnswer',
       'toggleFavorite',
+      'getTrainingPosition',
+      'saveTrainingPosition',
     ]);
     practiceDataSpy.getQuestionDetail.and.callFake(async (id: string) => ({
       id,
@@ -30,6 +32,8 @@ describe('TrainComponent', () => {
       ],
     }));
     practiceDataSpy.isFavorite.and.resolveTo(false);
+    practiceDataSpy.getTrainingPosition.and.resolveTo(null);
+    practiceDataSpy.saveTrainingPosition.and.resolveTo();
 
     const localizationStub = {
       instant: (key: string) => key,
@@ -49,12 +53,17 @@ describe('TrainComponent', () => {
     }).compileComponents();
   });
 
-  it('resumes at the most recently trained question within current questionIds and renders knowledge point badges', async () => {
+  it('resumes at saved training position index regardless of trainingRecords timestamps and renders knowledge point badges', async () => {
+    practiceDataSpy.getTrainingPosition.and.resolveTo(2);
+
     const fixture = TestBed.createComponent(TrainComponent);
     const component = fixture.componentInstance;
 
-    component.config = { title: '数据结构 · 链表', mode: 0, trainingSource: 1 };
-    // Current subset only has q-1, q-2, q-3; q-other was trained MORE recently in another KP
+    component.config = {
+      title: '数据结构 · 链表',
+      trainingSource: 1,
+      positionKey: 'bank:bank-1:kp:kp-1',
+    };
     component.questionIds = ['q-1', 'q-2', 'q-3'];
     component.trainingRecords = [
       {
@@ -71,12 +80,54 @@ describe('TrainComponent', () => {
         questionBankId: 'bank-1',
         trainingSource: 1,
         right: false,
-        // 500ms later than q-1 ('.' < 'Z' lexicographically, verifies epoch ms comparison)
-        updatedAt: '2026-07-01T10:00:00.5Z',
+        updatedAt: '2026-07-05T10:00:00.000Z',
       },
       {
         id: 't-other',
         questionId: 'q-other',
+        questionBankId: 'bank-1',
+        trainingSource: 1,
+        right: true,
+        updatedAt: '2026-07-06T10:00:00.000Z',
+      },
+    ];
+
+    component.ngOnChanges({
+      trainingRecords: new SimpleChange([], component.trainingRecords, true),
+      questionIds: new SimpleChange([], component.questionIds, true),
+    });
+
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(practiceDataSpy.getTrainingPosition).toHaveBeenCalledWith('bank:bank-1:kp:kp-1');
+    // Must resume at saved index 2 (q-3), NOT q-2 from trainingRecords
+    expect(component.selectedQuestionId).toBe('q-3');
+    // Stats should only count questions within the active subset (q-other excluded)
+    expect(component.getCorrectQuestionIds().size).toBe(1);
+    expect(component.getIncorrectQuestionIds().size).toBe(1);
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('线性表');
+    expect(text).toContain('链表');
+  });
+
+  it('starts from index 0 when no saved training position exists even if trainingRecords exist', async () => {
+    practiceDataSpy.getTrainingPosition.and.resolveTo(null);
+
+    const fixture = TestBed.createComponent(TrainComponent);
+    const component = fixture.componentInstance;
+
+    component.config = {
+      title: '数据结构',
+      trainingSource: 1,
+      positionKey: 'bank:bank-1:all',
+    };
+    component.questionIds = ['q-1', 'q-2', 'q-3'];
+    component.trainingRecords = [
+      {
+        id: 't-2',
+        questionId: 'q-2',
         questionBankId: 'bank-1',
         trainingSource: 1,
         right: true,
@@ -92,53 +143,104 @@ describe('TrainComponent', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    // Must resume at q-2 (most recent INSIDE current questionIds), NOT fall back to q-1
-    expect(component.selectedQuestionId).toBe('q-2');
-    // Stats should only count questions within the active subset (q-other excluded)
-    expect(component.getCorrectQuestionIds().size).toBe(1);
-    expect(component.getIncorrectQuestionIds().size).toBe(1);
-
-    // Must render knowledgePoints badges
-    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text).toContain('线性表');
-    expect(text).toContain('链表');
+    expect(component.selectedQuestionId).toBe('q-1');
   });
 
-  it('starts from first question in memorize mode (mode=1) regardless of training history', async () => {
+  it('clamps saved training position index to the last question when out of bounds', async () => {
+    practiceDataSpy.getTrainingPosition.and.resolveTo(99);
+
     const fixture = TestBed.createComponent(TrainComponent);
     const component = fixture.componentInstance;
 
-    component.config = { title: '数据结构 · 链表', mode: 1, trainingSource: 1 };
-    component.questionIds = ['q-1', 'q-2'];
-    component.trainingRecords = [
-      {
-        id: 't-2',
-        questionId: 'q-2',
-        questionBankId: 'bank-1',
-        trainingSource: 1,
-        right: true,
-        updatedAt: '2026-01-02T10:00:00.000Z',
-      },
-    ];
+    component.config = {
+      title: '数据结构',
+      trainingSource: 1,
+      positionKey: 'bank:bank-1:all',
+    };
+    component.questionIds = ['q-1', 'q-2', 'q-3'];
+    component.trainingRecords = [];
 
     component.ngOnChanges({
-      trainingRecords: new SimpleChange([], component.trainingRecords, true),
       questionIds: new SimpleChange([], component.questionIds, true),
     });
 
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(component.selectedQuestionId).toBe('q-1');
+    expect(component.selectedQuestionId).toBe('q-3');
   });
 
-  it('switches from 练题模式 to 背题模式 in header: stays on current question, shows analysis without saving record, hides card/mobile stats, and emits modeChange', async () => {
+  it('saves training position immediately on next, prev, and question jump in both Practice and Memorize modes', async () => {
     const fixture = TestBed.createComponent(TrainComponent);
     const component = fixture.componentInstance;
-    const emittedModes: number[] = [];
-    component.modeChange.subscribe(mode => emittedModes.push(mode));
 
-    component.config = { title: '数据结构 · 链表', mode: 0, trainingSource: 1 };
+    component.config = {
+      title: '数据结构',
+      trainingSource: 1,
+      positionKey: 'bank:bank-1:all',
+    };
+    component.questionIds = ['q-1', 'q-2', 'q-3'];
+    component.trainingRecords = [];
+
+    component.ngOnChanges({
+      questionIds: new SimpleChange([], component.questionIds, true),
+    });
+
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(practiceDataSpy.saveTrainingPosition).not.toHaveBeenCalled();
+
+    // Navigate via next() in Practice mode
+    component.next();
+    await fixture.whenStable();
+    expect(practiceDataSpy.saveTrainingPosition).toHaveBeenCalledWith('bank:bank-1:all', 1);
+
+    // Switch to Memorize mode and jump to index 2
+    component.setMode(1);
+    await component.onQuestionNumberSelected('q-3');
+    expect(practiceDataSpy.saveTrainingPosition).toHaveBeenCalledWith('bank:bank-1:all', 2);
+
+    // Navigate via prev() in Memorize mode
+    component.prev();
+    await fixture.whenStable();
+    expect(practiceDataSpy.saveTrainingPosition).toHaveBeenCalledWith('bank:bank-1:all', 1);
+  });
+
+  it('does not read or write training position when positionKey is omitted', async () => {
+    const fixture = TestBed.createComponent(TrainComponent);
+    const component = fixture.componentInstance;
+
+    component.config = {
+      title: '我的收藏',
+      trainingSource: 2,
+    };
+    component.questionIds = ['q-1', 'q-2'];
+    component.trainingRecords = [];
+
+    component.ngOnChanges({
+      questionIds: new SimpleChange([], component.questionIds, true),
+    });
+
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(practiceDataSpy.getTrainingPosition).not.toHaveBeenCalled();
+    expect(component.selectedQuestionId).toBe('q-1');
+
+    component.next();
+    await fixture.whenStable();
+    expect(practiceDataSpy.saveTrainingPosition).not.toHaveBeenCalled();
+  });
+
+  it('switches from 练题模式 to 背题模式 in header: stays on current question, shows analysis without saving record, and hides card/mobile stats', async () => {
+    const fixture = TestBed.createComponent(TrainComponent);
+    const component = fixture.componentInstance;
+
+    component.config = {
+      title: '数据结构 · 链表',
+      trainingSource: 1,
+      positionKey: 'bank:bank-1:kp:kp-1',
+    };
     component.questionIds = ['q-1', 'q-2'];
     component.trainingRecords = [
       {
@@ -178,7 +280,6 @@ describe('TrainComponent', () => {
     memorizeBtn!.click();
     fixture.detectChanges();
 
-    expect(emittedModes).toEqual([1]);
     expect(component.selectedQuestionId).toBe('q-2');
     expect(component.isOptionDisabled()).toBeTrue();
     expect(host.textContent).toContain('解析-q-2');
@@ -205,10 +306,8 @@ describe('TrainComponent', () => {
 
     const fixture = TestBed.createComponent(TrainComponent);
     const component = fixture.componentInstance;
-    const emittedModes: number[] = [];
-    component.modeChange.subscribe(mode => emittedModes.push(mode));
 
-    component.config = { title: '数据结构', mode: 0, trainingSource: 1 };
+    component.config = { title: '数据结构', trainingSource: 1, positionKey: 'bank:bank-1:all' };
     component.questionIds = ['q-1', 'q-2'];
     component.trainingRecords = [
       {
@@ -246,15 +345,10 @@ describe('TrainComponent', () => {
     expect(host.textContent).toContain('多选解析-q-2');
     expect(component.isOptionDisabled()).toBeTrue();
 
-    // Clicking 背题 again is a no-op
-    getBtn('背题').click();
-    expect(emittedModes).toEqual([1]);
-
     // Switch back to 练题模式
     getBtn('练题').click();
     fixture.detectChanges();
 
-    expect(emittedModes).toEqual([1, 0]);
     expect(component.selectedQuestionId).toBe('q-2');
     expect(component.isOptionDisabled()).toBeFalse();
     expect(host.textContent).not.toContain('多选解析-q-2');
@@ -269,7 +363,7 @@ describe('TrainComponent', () => {
     const fixture = TestBed.createComponent(TrainComponent);
     const component = fixture.componentInstance;
 
-    component.config = { title: '数据结构', mode: 0, trainingSource: 1 };
+    component.config = { title: '数据结构', trainingSource: 1, positionKey: 'bank:bank-1:all' };
     component.questionIds = ['q-1'];
     component.trainingRecords = [];
 

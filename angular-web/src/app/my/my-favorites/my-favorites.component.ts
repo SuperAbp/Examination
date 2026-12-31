@@ -125,9 +125,7 @@ export class MyFavoritesComponent implements OnInit {
   }
 
   startTraining(questionId?: string) {
-    const queryParams: any = {
-      mode: 0,
-    };
+    const queryParams: Record<string, unknown> = {};
 
     // 如果传入了 questionId，则只训练该题
     if (questionId) {
@@ -142,6 +140,10 @@ export class MyFavoritesComponent implements OnInit {
       }
     }
 
-    this.router.navigate(['/my/favorites/train'], { queryParams });
+    if (Object.keys(queryParams).length > 0) {
+      this.router.navigate(['/my/favorites/train'], { queryParams });
+    } else {
+      this.router.navigate(['/my/favorites/train']);
+    }
   }
 }

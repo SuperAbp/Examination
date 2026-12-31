@@ -18,6 +18,8 @@ describe('MyFavoritesTrainComponent', () => {
       'getTrainings',
       'getQuestionDetail',
       'isFavorite',
+      'getTrainingPosition',
+      'saveTrainingPosition',
     ]);
     routerSpy = jasmine.createSpyObj<Router>('Router', ['navigate']);
 
@@ -40,6 +42,8 @@ describe('MyFavoritesTrainComponent', () => {
       options: [],
     });
     practiceDataSpy.isFavorite.and.resolveTo(true);
+    practiceDataSpy.getTrainingPosition.and.resolveTo(null);
+    practiceDataSpy.saveTrainingPosition.and.resolveTo();
 
     TestBed.configureTestingModule({
       imports: [MyFavoritesTrainComponent],
@@ -60,19 +64,26 @@ describe('MyFavoritesTrainComponent', () => {
     return { fixture, component: fixture.componentInstance };
   }
 
-  it('defaults to 练题模式 when mode queryParam is absent and respects mode=1', async () => {
-    const first = setup({});
-    await first.component.ngOnInit();
-    expect(first.component.trainConfig.mode).toBe(0);
+  it('sets favorite:all positionKey only for full favorites list and omits it for single question or filtered lists', async () => {
+    const full = setup({});
+    await full.component.ngOnInit();
+    expect(full.component.trainConfig.positionKey).toBe('favorite:all');
 
-    const second = setup({ mode: '1' });
-    await second.component.ngOnInit();
-    expect(second.component.trainConfig.mode).toBe(1);
+    const single = setup({ questionId: 'q-1' });
+    await single.component.ngOnInit();
+    expect(single.component.trainConfig.positionKey).toBeUndefined();
+
+    const byType = setup({ type: '0' });
+    await byType.component.ngOnInit();
+    expect(byType.component.trainConfig.positionKey).toBeUndefined();
+
+    const byContent = setup({ questionContent: '链表' });
+    await byContent.component.ngOnInit();
+    expect(byContent.component.trainConfig.positionKey).toBeUndefined();
   });
 
-  it('syncs URL mode queryParam with replaceUrl when user switches mode in <app-train>', async () => {
-    const { fixture, component } = setup({});
-    const activatedRoute = TestBed.inject(ActivatedRoute);
+  it('ignores URL mode queryParam and does not write mode back to URL when switching mode in <app-train>', async () => {
+    const { fixture, component } = setup({ mode: '1' });
 
     await component.ngOnInit();
     await fixture.whenStable();
@@ -84,21 +95,20 @@ describe('MyFavoritesTrainComponent', () => {
     practiceDataSpy.getTrainings.calls.reset();
 
     const host = fixture.nativeElement as HTMLElement;
+    const practiceBtn = Array.from(host.querySelectorAll('.card-header button')).find(btn =>
+      btn.textContent?.includes('练题'),
+    ) as HTMLButtonElement | undefined;
     const memorizeBtn = Array.from(host.querySelectorAll('.card-header button')).find(btn =>
       btn.textContent?.includes('背题'),
     ) as HTMLButtonElement | undefined;
+    expect(practiceBtn?.classList.contains('btn-primary')).toBeTrue();
     expect(memorizeBtn).toBeTruthy();
 
     memorizeBtn!.click();
     fixture.detectChanges();
 
-    expect(routerSpy.navigate).toHaveBeenCalledWith([], {
-      relativeTo: activatedRoute,
-      queryParams: { mode: 1 },
-      queryParamsHandling: 'merge',
-      replaceUrl: true,
-    });
-    expect(component.trainConfig.mode).toBe(1);
+    expect(routerSpy.navigate).not.toHaveBeenCalled();
+    expect(memorizeBtn!.classList.contains('btn-primary')).toBeTrue();
     expect(practiceDataSpy.getQuestionIds).not.toHaveBeenCalled();
     expect(practiceDataSpy.getTrainings).not.toHaveBeenCalled();
   });

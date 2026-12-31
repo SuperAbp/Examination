@@ -8,7 +8,6 @@ import {
   QuestionBankDetailDto,
   QuestionBankKnowledgePointNodeDto,
 } from '@proxy/question-management/question-banks';
-import { PracticeMode } from '../../offline/offline-db';
 import { PracticeDataService, QuestionBankCacheStatus } from '../../offline/practice-data.service';
 import { ServerConnectivityService } from '../../offline/server-connectivity.service';
 
@@ -132,14 +131,12 @@ export class QuestionBanksDetailComponent implements OnInit {
   }
 
   startFull(): void {
-    this.router.navigate([`/question-banks/${this.id}/train`], {
-      queryParams: { mode: PracticeMode.Practice },
-    });
+    this.router.navigate([`/question-banks/${this.id}/train`]);
   }
 
   startByType(type: number): void {
     this.router.navigate([`/question-banks/${this.id}/train`], {
-      queryParams: { mode: PracticeMode.Practice, type },
+      queryParams: { type },
     });
   }
 
@@ -149,7 +146,6 @@ export class QuestionBanksDetailComponent implements OnInit {
     }
     this.router.navigate([`/question-banks/${this.id}/train`], {
       queryParams: {
-        mode: PracticeMode.Practice,
         knowledgePointId: node.id,
         knowledgePointName: node.name,
       },

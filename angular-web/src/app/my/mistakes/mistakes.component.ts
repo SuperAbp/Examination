@@ -125,9 +125,7 @@ export class MistakesComponent implements OnInit {
   }
 
   startTraining(questionId?: string) {
-    const queryParams: any = {
-      mode: 0,
-    };
+    const queryParams: Record<string, unknown> = {};
 
     if (questionId) {
       queryParams.questionId = questionId;
@@ -140,6 +138,10 @@ export class MistakesComponent implements OnInit {
       }
     }
 
-    this.router.navigate(['/my/mistakes/train'], { queryParams });
+    if (Object.keys(queryParams).length > 0) {
+      this.router.navigate(['/my/mistakes/train'], { queryParams });
+    } else {
+      this.router.navigate(['/my/mistakes/train']);
+    }
   }
 }

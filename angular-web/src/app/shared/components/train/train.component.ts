@@ -20,16 +20,16 @@ import { SingleChoiceComponent } from '@shared/components/single-choice/single-c
 import { MultipleChoiceComponent } from '@shared/components/multiple-choice/multiple-choice.component';
 import { FillBlankComponent } from '@shared/components/fill-blank/fill-blank.component';
 import { AnswerSubmission } from '@shared/components/choice-answer';
-import { parseTimestampMs, PracticeMode, PracticeModeValue } from '../../../offline/offline-db';
+import { PracticeMode, PracticeModeValue } from '../../../offline/offline-db';
 import { PracticeDataService } from '../../../offline/practice-data.service';
 
 export interface TrainConfig {
   // 标题（显示在卡片头部）
   title: string;
-  // 模式：1=背题模式, 0=练题模式
-  mode: PracticeModeValue;
   // 训练来源：1=题库, 2=收藏夹, 3=错题本
   trainingSource: number;
+  // 练习位置隔离键；为空时不读取也不保存练习位置（如单题直达或临时筛选）
+  positionKey?: string;
 }
 
 @Component({
@@ -52,8 +52,6 @@ export class TrainComponent implements OnChanges {
   set config(value: TrainConfig) {
     this._config = value;
     if (value) {
-      this.currentMode =
-        value.mode === PracticeMode.Memorize ? PracticeMode.Memorize : PracticeMode.Practice;
       if (this.selectedQuestionId) {
         this.showAnalysis = this.shouldShowAnalysis(this.selectedQuestionId);
       }
@@ -67,7 +65,6 @@ export class TrainComponent implements OnChanges {
   @Input() questionIds: string[] = [];
   @Input() trainingRecords: TrainingListDto[] = [];
   @Output() backClick = new EventEmitter<void>();
-  @Output() modeChange = new EventEmitter<PracticeModeValue>();
 
   readonly PracticeMode = PracticeMode;
   currentMode: PracticeModeValue = PracticeMode.Practice;
@@ -82,6 +79,7 @@ export class TrainComponent implements OnChanges {
   private activeCorrectQuestionIds: Set<string> = new Set();
   private activeIncorrectQuestionIds: Set<string> = new Set();
   private readonly emptyAnswerSet = new Set<string>();
+  private initialSelectionInProgress = false;
   trainingRecordIds: Map<string, string> = new Map();
 
   private readonly practiceData = inject(PracticeDataService);
@@ -110,7 +108,7 @@ export class TrainComponent implements OnChanges {
     }
 
     if (changes['questionIds']) {
-      this.initializeQuestions();
+      void this.initializeQuestions();
     }
 
     if (changes['trainingRecords'] || changes['questionIds'] || changes['config']) {
@@ -125,7 +123,6 @@ export class TrainComponent implements OnChanges {
     this.currentMode = mode;
     this.showAnalysis = this.shouldShowAnalysis(this.selectedQuestionId);
     this.rebuildActiveQuestionStatusSets();
-    this.modeChange.emit(mode);
     this.cdr.markForCheck();
   }
 
@@ -150,58 +147,33 @@ export class TrainComponent implements OnChanges {
         this.incorrectQuestionIds.add(training.questionId);
       }
     });
-
-    this.initializeQuestions();
   }
 
-  private initializeQuestions(): void {
-    // 如果有题目且还没选中，自动选择当前题目集内的最后答题或第一题
-    if (this.questionIds.length > 0 && !this.selectedQuestionId) {
-      this.selectInitialQuestion(this.getLastTrainedQuestionId());
-    }
-  }
-
-  private getLastTrainedQuestionId(): string | null {
-    if (this.trainingRecords.length === 0 || this.questionIds.length === 0) {
-      return null;
+  private async initializeQuestions(): Promise<void> {
+    if (
+      this.questionIds.length === 0 ||
+      this.selectedQuestionId ||
+      this.initialSelectionInProgress
+    ) {
+      return;
     }
 
-    const activeQuestionIdSet = new Set(this.questionIds);
-    let bestQuestionId: string | null = null;
-    let bestTimestampMs: number | null = null;
-
-    for (const training of this.trainingRecords) {
-      if (!training.questionId || !activeQuestionIdSet.has(training.questionId)) {
-        continue;
+    this.initialSelectionInProgress = true;
+    try {
+      let targetIndex = 0;
+      const positionKey = this.config?.positionKey;
+      if (positionKey) {
+        const savedIndex = await this.practiceData.getTrainingPosition(positionKey);
+        if (savedIndex !== null) {
+          targetIndex = Math.min(savedIndex, this.questionIds.length - 1);
+        }
       }
 
-      const currentMs = parseTimestampMs(training.updatedAt);
-      const shouldReplace =
-        bestQuestionId === null ||
-        (currentMs !== null && (bestTimestampMs === null || currentMs >= bestTimestampMs)) ||
-        (currentMs === null && bestTimestampMs === null);
-
-      if (shouldReplace) {
-        bestQuestionId = training.questionId;
-        bestTimestampMs = currentMs;
+      if (!this.selectedQuestionId && this.questionIds.length > 0) {
+        await this.onQuestionNumberSelected(this.questionIds[targetIndex], false);
       }
-    }
-
-    return bestQuestionId;
-  }
-
-  private selectInitialQuestion(lastTrainedQuestionId: string | null): void {
-    // mode为1(背题模式)时，从第一题开始；否则跳转到最新答题
-    if (this.currentMode === PracticeMode.Memorize) {
-      if (this.questionIds.length > 0) {
-        this.onQuestionNumberSelected(this.questionIds[0]);
-      }
-    } else {
-      if (lastTrainedQuestionId && this.questionIds.includes(lastTrainedQuestionId)) {
-        this.onQuestionNumberSelected(lastTrainedQuestionId);
-      } else if (this.questionIds.length > 0) {
-        this.onQuestionNumberSelected(this.questionIds[0]);
-      }
+    } finally {
+      this.initialSelectionInProgress = false;
     }
   }
 
@@ -209,9 +181,16 @@ export class TrainComponent implements OnChanges {
     this.backClick.emit();
   }
 
-  async onQuestionNumberSelected(questionId: string): Promise<void> {
+  async onQuestionNumberSelected(questionId: string, persistPosition = true): Promise<void> {
     this.selectedQuestionId = questionId;
     this.showAnalysis = this.shouldShowAnalysis(questionId);
+
+    if (persistPosition && this.config?.positionKey) {
+      const index = this.questionIds.indexOf(questionId);
+      if (index >= 0) {
+        void this.practiceData.saveTrainingPosition(this.config.positionKey, index);
+      }
+    }
 
     try {
       this.selectedQuestion = await this.practiceData.getQuestionDetail(questionId);

@@ -123,18 +123,16 @@ describe('QuestionBanksDetailComponent', () => {
     expect(text).toContain('0 题');
 
     component.startFull();
-    expect(routerSpy.navigate).toHaveBeenCalledWith([`/question-banks/${bankId}/train`], {
-      queryParams: { mode: 0 },
-    });
+    expect(routerSpy.navigate).toHaveBeenCalledWith([`/question-banks/${bankId}/train`]);
 
     component.startByType(0);
     expect(routerSpy.navigate).toHaveBeenCalledWith([`/question-banks/${bankId}/train`], {
-      queryParams: { mode: 0, type: 0 },
+      queryParams: { type: 0 },
     });
 
     component.startByKnowledgePoint(sampleTree[0].children[0]);
     expect(routerSpy.navigate).toHaveBeenCalledWith([`/question-banks/${bankId}/train`], {
-      queryParams: { mode: 0, knowledgePointId: 'kp-1-1', knowledgePointName: '链表' },
+      queryParams: { knowledgePointId: 'kp-1-1', knowledgePointName: '链表' },
     });
 
     // Clicking a 0-question knowledge point does not navigate

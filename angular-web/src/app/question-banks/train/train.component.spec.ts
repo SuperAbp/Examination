@@ -20,6 +20,8 @@ describe('QuestionBanksTrainComponent', () => {
       'getTrainings',
       'getQuestionDetail',
       'isFavorite',
+      'getTrainingPosition',
+      'saveTrainingPosition',
     ]);
     routerSpy = jasmine.createSpyObj<Router>('Router', ['navigate']);
     localizationSpy = jasmine.createSpyObj<LocalizationService>(
@@ -65,6 +67,8 @@ describe('QuestionBanksTrainComponent', () => {
       options: [],
     });
     practiceDataSpy.isFavorite.and.resolveTo(false);
+    practiceDataSpy.getTrainingPosition.and.resolveTo(null);
+    practiceDataSpy.saveTrainingPosition.and.resolveTo();
 
     TestBed.configureTestingModule({
       imports: [QuestionBanksTrainComponent],
@@ -87,8 +91,8 @@ describe('QuestionBanksTrainComponent', () => {
     return { fixture, component: fixture.componentInstance };
   }
 
-  it('passes knowledgePointId to getQuestionIds and sets title to 题库标题 · 知识点名称 (resolving name when absent from queryParams)', async () => {
-    const { component } = setup({ mode: '0', knowledgePointId: 'kp-child' });
+  it('passes knowledgePointId to getQuestionIds, sets title to 题库标题 · 知识点名称, and uses kp-scoped positionKey', async () => {
+    const { component } = setup({ knowledgePointId: 'kp-child' });
 
     await component.ngOnInit();
 
@@ -99,11 +103,11 @@ describe('QuestionBanksTrainComponent', () => {
       isFavorite: false,
     });
     expect(component.trainConfig.title).toBe('数据结构题库 · 链表');
-    expect(component.trainConfig.mode).toBe(0);
+    expect(component.trainConfig.positionKey).toBe('bank:bank-1:kp:kp-child');
   });
 
-  it('handles type="0" cleanly and formats title as 题库标题 · 题型名称', async () => {
-    const { component } = setup({ mode: '1', type: '0' });
+  it('handles type="0" cleanly, formats title as 题库标题 · 题型名称, and uses type-scoped positionKey', async () => {
+    const { component } = setup({ type: '0' });
 
     await component.ngOnInit();
 
@@ -114,21 +118,20 @@ describe('QuestionBanksTrainComponent', () => {
       isFavorite: false,
     });
     expect(component.trainConfig.title).toBe('数据结构题库 · 单选题');
-    expect(component.trainConfig.mode).toBe(1);
+    expect(component.trainConfig.positionKey).toBe('bank:bank-1:type:0');
   });
 
-  it('uses plain 题库标题 for full practice and defaults to 练题模式 when mode queryParam is absent', async () => {
+  it('uses plain 题库标题 and full-bank positionKey for 全量练习', async () => {
     const { component } = setup({});
 
     await component.ngOnInit();
 
     expect(component.trainConfig.title).toBe('数据结构题库');
-    expect(component.trainConfig.mode).toBe(0);
+    expect(component.trainConfig.positionKey).toBe('bank:bank-1:all');
   });
 
-  it('syncs URL mode queryParam with replaceUrl when user switches mode in <app-train> without refetching questions', async () => {
-    const { fixture, component } = setup({});
-    const activatedRoute = TestBed.inject(ActivatedRoute);
+  it('ignores URL mode queryParam and does not write mode back to URL when switching mode in <app-train>', async () => {
+    const { fixture, component } = setup({ mode: '1' });
 
     await component.ngOnInit();
     await fixture.whenStable();
@@ -140,21 +143,20 @@ describe('QuestionBanksTrainComponent', () => {
     practiceDataSpy.getTrainings.calls.reset();
 
     const host = fixture.nativeElement as HTMLElement;
+    const practiceBtn = Array.from(host.querySelectorAll('.card-header button')).find(btn =>
+      btn.textContent?.includes('练题'),
+    ) as HTMLButtonElement | undefined;
     const memorizeBtn = Array.from(host.querySelectorAll('.card-header button')).find(btn =>
       btn.textContent?.includes('背题'),
     ) as HTMLButtonElement | undefined;
+    expect(practiceBtn?.classList.contains('btn-primary')).toBeTrue();
     expect(memorizeBtn).toBeTruthy();
 
     memorizeBtn!.click();
     fixture.detectChanges();
 
-    expect(routerSpy.navigate).toHaveBeenCalledWith([], {
-      relativeTo: activatedRoute,
-      queryParams: { mode: 1 },
-      queryParamsHandling: 'merge',
-      replaceUrl: true,
-    });
-    expect(component.trainConfig.mode).toBe(1);
+    expect(routerSpy.navigate).not.toHaveBeenCalled();
+    expect(memorizeBtn!.classList.contains('btn-primary')).toBeTrue();
     expect(practiceDataSpy.getQuestionIds).not.toHaveBeenCalled();
     expect(practiceDataSpy.getTrainings).not.toHaveBeenCalled();
   });
