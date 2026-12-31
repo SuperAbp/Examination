@@ -72,9 +72,7 @@ export class QuestionBanksDetailComponent implements OnInit {
 
   private setKnowledgePoints(nodes: QuestionBankKnowledgePointNodeDto[]): void {
     this.knowledgePoints = nodes ?? [];
-    this.expandedKnowledgePointIds = new Set(
-      this.knowledgePoints.filter(n => n.children?.length > 0).map(n => n.id),
-    );
+    this.expandedKnowledgePointIds = new Set();
   }
 
   setPracticeMode(mode: PracticeModeValue): void {

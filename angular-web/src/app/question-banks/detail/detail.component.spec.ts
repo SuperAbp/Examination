@@ -115,8 +115,8 @@ describe('QuestionBanksDetailComponent', () => {
     expect(text).not.toContain('自由练习');
     expect(text).toContain('知识点专项练习');
     expect(text).toContain('线性表');
-    // Level-1 root is expanded by default so child node is visible
-    expect(text).toContain('链表');
+    // Level-1 root is collapsed by default so child node is hidden
+    expect(text).not.toContain('链表');
     expect(text).toContain('1 / 2');
     expect(text).toContain('0 题');
 
@@ -144,7 +144,12 @@ describe('QuestionBanksDetailComponent', () => {
     component.startByKnowledgePoint(sampleTree[1]);
     expect(routerSpy.navigate).not.toHaveBeenCalled();
 
-    // Collapsing level-1 root hides child node
+    // Expanding level-1 root shows child node; collapsing hides it again
+    component.toggleKnowledgePoint('kp-1');
+    fixture.detectChanges();
+    const expandedText = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(expandedText).toContain('链表');
+
     component.toggleKnowledgePoint('kp-1');
     fixture.detectChanges();
     const collapsedText = (fixture.nativeElement as HTMLElement).textContent ?? '';
