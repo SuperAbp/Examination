@@ -6,7 +6,12 @@ import { GetQuestionsInput } from '@proxy/question-management/questions';
 import { GetTrainsInput, TrainingListDto } from '@proxy/training-management';
 import { TrainComponent, TrainConfig } from '@shared/components/train';
 import { findKnowledgePointName } from '../../offline/knowledge-point-tree.util';
-import { PracticeMode, PracticeModeValue, TrainingSource } from '../../offline/offline-db';
+import {
+  parsePracticeMode,
+  PracticeMode,
+  PracticeModeValue,
+  TrainingSource,
+} from '../../offline/offline-db';
 import { PracticeDataService } from '../../offline/practice-data.service';
 
 @Component({
@@ -38,11 +43,7 @@ export class QuestionBanksTrainComponent implements OnInit {
       this.questionBankId = params['id'];
     });
     this.activatedRoute.queryParams.subscribe(queryParams => {
-      const rawMode = queryParams['mode'];
-      this.mode =
-        rawMode !== undefined && rawMode !== '' && +rawMode === PracticeMode.Memorize
-          ? PracticeMode.Memorize
-          : PracticeMode.Practice;
+      this.mode = parsePracticeMode(queryParams['mode']);
 
       const rawType = queryParams['type'];
       this.type = rawType !== undefined && rawType !== '' ? +rawType : undefined;

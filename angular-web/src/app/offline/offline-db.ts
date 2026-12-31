@@ -24,6 +24,12 @@ export const PracticeMode = {
 
 export type PracticeModeValue = (typeof PracticeMode)[keyof typeof PracticeMode];
 
+export function parsePracticeMode(raw: unknown): PracticeModeValue {
+  return raw !== undefined && raw !== null && raw !== '' && +raw === PracticeMode.Memorize
+    ? PracticeMode.Memorize
+    : PracticeMode.Practice;
+}
+
 export const TrainingSource = {
   QuestionBank: 1,
   Favorite: 2,

@@ -27,7 +27,7 @@ export interface TrainConfig {
   // 标题（显示在卡片头部）
   title: string;
   // 模式：1=背题模式, 0=练题模式
-  mode: number;
+  mode: PracticeModeValue;
   // 训练来源：1=题库, 2=收藏夹, 3=错题本
   trainingSource: number;
 }

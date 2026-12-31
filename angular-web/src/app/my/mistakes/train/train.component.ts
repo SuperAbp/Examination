@@ -3,7 +3,7 @@ import { ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { GetTrainsInput, TrainingListDto } from '@proxy/training-management';
 import { TrainComponent, TrainConfig } from '@shared/components/train';
-import { PracticeMode, PracticeModeValue } from '../../../offline/offline-db';
+import { parsePracticeMode, PracticeMode, PracticeModeValue } from '../../../offline/offline-db';
 import { PracticeDataService } from '../../../offline/practice-data.service';
 
 @Component({
@@ -30,11 +30,7 @@ export class MistakesTrainComponent implements OnInit {
 
   constructor() {
     this.activatedRoute.queryParams.subscribe(queryParams => {
-      const rawMode = queryParams['mode'];
-      this.mode =
-        rawMode !== undefined && rawMode !== '' && +rawMode === PracticeMode.Memorize
-          ? PracticeMode.Memorize
-          : PracticeMode.Practice;
+      this.mode = parsePracticeMode(queryParams['mode']);
       this.type = queryParams['type'] ? +queryParams['type'] : undefined;
       this.questionId = queryParams['questionId'];
       this.questionContent = queryParams['questionContent'];
