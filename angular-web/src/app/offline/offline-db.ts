@@ -15,6 +15,8 @@ export interface OfflineUserSnapshot {
   savedAt: string;
 }
 
+export const ACTIVE_USER_META_KEY = 'activeUser';
+
 export const OFFLINE_PACKAGE_SCHEMA_VERSION = 2;
 
 export const PracticeMode = {
@@ -24,17 +26,56 @@ export const PracticeMode = {
 
 export type PracticeModeValue = (typeof PracticeMode)[keyof typeof PracticeMode];
 
-export function parsePracticeMode(raw: unknown): PracticeModeValue {
-  return raw !== undefined && raw !== null && raw !== '' && +raw === PracticeMode.Memorize
-    ? PracticeMode.Memorize
-    : PracticeMode.Practice;
-}
-
 export const TrainingSource = {
   QuestionBank: 1,
   Favorite: 2,
   Mistake: 3,
 } as const;
+
+export type TrainingPositionScope =
+  | {
+      source: typeof TrainingSource.QuestionBank;
+      questionBankId: string;
+      type?: number;
+      knowledgePointId?: string;
+    }
+  | {
+      source: typeof TrainingSource.Favorite;
+      questionId?: string;
+      type?: number;
+      questionContent?: string;
+    }
+  | {
+      source: typeof TrainingSource.Mistake;
+      questionId?: string;
+      type?: number;
+      questionContent?: string;
+    };
+
+export function parseOptionalIntParam(raw: unknown): number | undefined {
+  return raw !== undefined && raw !== null && raw !== '' ? +raw : undefined;
+}
+
+export function buildTrainingPositionKey(scope: TrainingPositionScope): string | undefined {
+  if (scope.source === TrainingSource.QuestionBank) {
+    if (!scope.questionBankId) {
+      return undefined;
+    }
+    if (scope.knowledgePointId) {
+      return `bank:${scope.questionBankId}:kp:${scope.knowledgePointId}`;
+    }
+    if (scope.type !== undefined) {
+      return `bank:${scope.questionBankId}:type:${scope.type}`;
+    }
+    return `bank:${scope.questionBankId}:all`;
+  }
+
+  if (scope.questionId || scope.type !== undefined || scope.questionContent) {
+    return undefined;
+  }
+
+  return scope.source === TrainingSource.Favorite ? 'favorite:all' : 'mistake:all';
+}
 
 export function needsPackageSchemaUpgrade(record?: OfflineQuestionBankRecord): boolean {
   return Boolean(record?.downloaded) && (record!.packageSchemaVersion ?? 1) < OFFLINE_PACKAGE_SCHEMA_VERSION;

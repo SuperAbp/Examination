@@ -1,4 +1,4 @@
-import { ListResultDto, PagedResultDto } from '@abp/ng.core';
+import { ConfigStateService, ListResultDto, PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
 import {
   FavoriteService,
@@ -25,11 +25,13 @@ import {
   flattenKnowledgePointTree,
 } from './knowledge-point-tree.util';
 import {
+  ACTIVE_USER_META_KEY,
   needsPackageSchemaUpgrade,
   OFFLINE_PACKAGE_SCHEMA_VERSION,
   offlineDb,
   OfflineQuestionBankRecord,
   OfflineTrainingRecord,
+  OfflineUserSnapshot,
   parseTimestampMs,
   trainingRecordKey,
   TrainingSource,
@@ -57,6 +59,7 @@ export class PracticeDataService {
   private readonly offlinePracticeService = inject(OfflinePracticeService);
   private readonly connectivity = inject(ServerConnectivityService);
   private readonly offlineSync = inject(OfflineSyncService);
+  private readonly configState = inject(ConfigStateService, { optional: true });
   private readonly bankCacheUpdatedSubject = new Subject<string>();
   readonly bankCacheUpdated$ = this.bankCacheUpdatedSubject.asObservable();
 
@@ -765,5 +768,49 @@ export class PracticeDataService {
         creationTime: m.lastWrongTime,
       })),
     };
+  }
+
+  async getTrainingPosition(positionKey: string): Promise<number | null> {
+    if (!positionKey) {
+      return null;
+    }
+    try {
+      const metaKey = await this.resolveTrainingPositionMetaKey(positionKey);
+      const record = await offlineDb.meta.get(metaKey);
+      const value = record?.value;
+      return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async saveTrainingPosition(positionKey: string, index: number): Promise<void> {
+    if (!positionKey || !Number.isInteger(index) || index < 0) {
+      return;
+    }
+    try {
+      const metaKey = await this.resolveTrainingPositionMetaKey(positionKey);
+      await offlineDb.meta.put({
+        key: metaKey,
+        value: index,
+        updatedAt: new Date().toISOString(),
+      });
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  private async resolveTrainingPositionMetaKey(positionKey: string): Promise<string> {
+    const currentUser = this.configState?.getDeep('currentUser');
+    if (currentUser?.isAuthenticated && currentUser.id) {
+      const tenantId = this.configState?.getDeep('currentTenant.id') ?? 'host';
+      return `trainingPosition:${tenantId}:${currentUser.id}:${positionKey}`;
+    }
+
+    const record = await offlineDb.meta.get(ACTIVE_USER_META_KEY);
+    const snapshot = record?.value as OfflineUserSnapshot | undefined;
+    const tenantId = snapshot?.tenantId ?? 'host';
+    const userId = snapshot?.userId ?? 'anonymous';
+    return `trainingPosition:${tenantId}:${userId}:${positionKey}`;
   }
 }

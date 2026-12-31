@@ -7,9 +7,8 @@ import { GetTrainsInput, TrainingListDto } from '@proxy/training-management';
 import { TrainComponent, TrainConfig } from '@shared/components/train';
 import { findKnowledgePointName } from '../../offline/knowledge-point-tree.util';
 import {
-  parsePracticeMode,
-  PracticeMode,
-  PracticeModeValue,
+  buildTrainingPositionKey,
+  parseOptionalIntParam,
   TrainingSource,
 } from '../../offline/offline-db';
 import { PracticeDataService } from '../../offline/practice-data.service';
@@ -22,7 +21,6 @@ import { PracticeDataService } from '../../offline/practice-data.service';
   imports: [TrainComponent],
 })
 export class QuestionBanksTrainComponent implements OnInit {
-  mode: PracticeModeValue = PracticeMode.Practice;
   type?: number;
   knowledgePointId?: string;
   knowledgePointName?: string;
@@ -43,10 +41,7 @@ export class QuestionBanksTrainComponent implements OnInit {
       this.questionBankId = params['id'];
     });
     this.activatedRoute.queryParams.subscribe(queryParams => {
-      this.mode = parsePracticeMode(queryParams['mode']);
-
-      const rawType = queryParams['type'];
-      this.type = rawType !== undefined && rawType !== '' ? +rawType : undefined;
+      this.type = parseOptionalIntParam(queryParams['type']);
 
       this.knowledgePointId = queryParams['knowledgePointId'] || undefined;
       this.knowledgePointName = queryParams['knowledgePointName'] || undefined;
@@ -75,7 +70,12 @@ export class QuestionBanksTrainComponent implements OnInit {
     this.trainConfig = {
       trainingSource: TrainingSource.QuestionBank,
       title,
-      mode: this.mode,
+      positionKey: buildTrainingPositionKey({
+        source: TrainingSource.QuestionBank,
+        questionBankId: this.questionBankId,
+        type: this.type,
+        knowledgePointId: this.knowledgePointId,
+      }),
     };
     this.questionIds = questionIds;
     this.trainingRecords = trainingResult.items ?? [];
@@ -106,20 +106,6 @@ export class QuestionBanksTrainComponent implements OnInit {
       return typeLabel ? `${bankTitle} · ${typeLabel}` : bankTitle;
     }
     return bankTitle;
-  }
-
-  onModeChange(mode: PracticeModeValue): void {
-    this.mode = mode;
-    if (this.trainConfig) {
-      this.trainConfig = { ...this.trainConfig, mode };
-    }
-    this.cdr.markForCheck();
-    void this.router.navigate([], {
-      relativeTo: this.activatedRoute,
-      queryParams: { mode },
-      queryParamsHandling: 'merge',
-      replaceUrl: true,
-    });
   }
 
   goBack(): void {

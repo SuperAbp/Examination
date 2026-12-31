@@ -307,4 +307,41 @@ describe('PracticeDataService - knowledge points & offline cache v2', () => {
 
     expect((result.items ?? []).map(t => t.questionId)).toEqual(['q-2', 'q-3', 'q-1']);
   });
+
+  it('persists and isolates training positions by entry scope and (tenantId, userId)', async () => {
+    await offlineDb.meta.put({
+      key: 'activeUser',
+      value: { tenantId: 'tenant-a', userId: 'user-1', savedAt: '2026-07-01T00:00:00Z' },
+      updatedAt: '2026-07-01T00:00:00Z',
+    });
+
+    expect(await service.getTrainingPosition('bank:bank-1:all')).toBeNull();
+
+    await service.saveTrainingPosition('bank:bank-1:all', 34);
+    await service.saveTrainingPosition('bank:bank-1:type:0', 5);
+    await service.saveTrainingPosition('bank:bank-1:kp:kp-1', 12);
+
+    expect(await service.getTrainingPosition('bank:bank-1:all')).toBe(34);
+    expect(await service.getTrainingPosition('bank:bank-1:type:0')).toBe(5);
+    expect(await service.getTrainingPosition('bank:bank-1:kp:kp-1')).toBe(12);
+
+    // Switching user or tenant isolates training positions
+    await offlineDb.meta.put({
+      key: 'activeUser',
+      value: { tenantId: 'tenant-a', userId: 'user-2', savedAt: '2026-07-01T00:01:00Z' },
+      updatedAt: '2026-07-01T00:01:00Z',
+    });
+    expect(await service.getTrainingPosition('bank:bank-1:all')).toBeNull();
+
+    await service.saveTrainingPosition('bank:bank-1:all', 7);
+    expect(await service.getTrainingPosition('bank:bank-1:all')).toBe(7);
+
+    // Switching back to user-1 restores user-1's position
+    await offlineDb.meta.put({
+      key: 'activeUser',
+      value: { tenantId: 'tenant-a', userId: 'user-1', savedAt: '2026-07-01T00:02:00Z' },
+      updatedAt: '2026-07-01T00:02:00Z',
+    });
+    expect(await service.getTrainingPosition('bank:bank-1:all')).toBe(34);
+  });
 });
