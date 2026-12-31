@@ -103,7 +103,7 @@ describe('QuestionBanksDetailComponent', () => {
     }).compileComponents();
   });
 
-  it('renders 全量练习 with unified mode toggle and applies selected mode to 全量练习, 题型练习, and 知识点专项练习', async () => {
+  it('renders 全量练习 without pre-entry mode toggle and navigates to 练题模式 by default for 全量练习, 题型练习, and 知识点专项练习', async () => {
     const fixture = createComponent(sampleTree);
     const component = fixture.componentInstance;
 
@@ -113,6 +113,8 @@ describe('QuestionBanksDetailComponent', () => {
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('全量练习');
     expect(text).not.toContain('自由练习');
+    expect(text).not.toContain('练习模式');
+    expect(text).not.toContain('背题模式');
     expect(text).toContain('知识点专项练习');
     expect(text).toContain('线性表');
     // Level-1 root is collapsed by default so child node is hidden
@@ -120,23 +122,19 @@ describe('QuestionBanksDetailComponent', () => {
     expect(text).toContain('1 / 2');
     expect(text).toContain('0 题');
 
-    // Switch to 背题模式 (mode = 1)
-    component.setPracticeMode(1);
-    fixture.detectChanges();
-
     component.startFull();
     expect(routerSpy.navigate).toHaveBeenCalledWith([`/question-banks/${bankId}/train`], {
-      queryParams: { mode: 1 },
+      queryParams: { mode: 0 },
     });
 
     component.startByType(0);
     expect(routerSpy.navigate).toHaveBeenCalledWith([`/question-banks/${bankId}/train`], {
-      queryParams: { mode: 1, type: 0 },
+      queryParams: { mode: 0, type: 0 },
     });
 
     component.startByKnowledgePoint(sampleTree[0].children[0]);
     expect(routerSpy.navigate).toHaveBeenCalledWith([`/question-banks/${bankId}/train`], {
-      queryParams: { mode: 1, knowledgePointId: 'kp-1-1', knowledgePointName: '链表' },
+      queryParams: { mode: 0, knowledgePointId: 'kp-1-1', knowledgePointName: '链表' },
     });
 
     // Clicking a 0-question knowledge point does not navigate

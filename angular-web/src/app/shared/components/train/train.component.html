@@ -16,11 +16,33 @@
   </div>
   <div class="col-12 col-md-9 col-lg-9">
     <div class="card">
-      <div class="card-header">
-        <span style="cursor: pointer" (click)="goBack()">
-          <i class="fa-solid fa-arrow-left"></i>
-        </span>
-        <span class="ms-3">{{ config.title }}</span>
+      <div class="card-header d-flex justify-content-between align-items-center gap-2">
+        <div class="d-flex align-items-center min-w-0 flex-grow-1">
+          <span class="flex-shrink-0" style="cursor: pointer" (click)="goBack()">
+            <i class="fa-solid fa-arrow-left"></i>
+          </span>
+          <span class="ms-3 text-truncate" [title]="config.title">{{ config.title }}</span>
+        </div>
+        <div class="btn-group btn-group-sm flex-shrink-0" role="group" aria-label="练习模式切换">
+          <button
+            type="button"
+            class="btn"
+            [class.btn-primary]="currentMode === PracticeMode.Practice"
+            [class.btn-outline-primary]="currentMode !== PracticeMode.Practice"
+            (click)="setMode(PracticeMode.Practice)"
+          >
+            练题
+          </button>
+          <button
+            type="button"
+            class="btn"
+            [class.btn-primary]="currentMode === PracticeMode.Memorize"
+            [class.btn-outline-primary]="currentMode !== PracticeMode.Memorize"
+            (click)="setMode(PracticeMode.Memorize)"
+          >
+            背题
+          </button>
+        </div>
       </div>
       <div class="card-body">
         @if (selectedQuestion) {
@@ -123,14 +145,16 @@
     <div class="question-info">
       <span>第 {{ getCurrentQuestionIndex() }} / {{ getTotalQuestions() }} 题</span>
     </div>
-    <div class="stats-info">
-      <span class="text-success me-2">
-        <i class="fa-solid fa-check-circle"></i> {{ getCorrectQuestionIds().size }}
-      </span>
-      <span class="text-danger">
-        <i class="fa-solid fa-times-circle"></i> {{ getIncorrectQuestionIds().size }}
-      </span>
-    </div>
+    @if (currentMode === PracticeMode.Practice) {
+      <div class="stats-info">
+        <span class="text-success me-2">
+          <i class="fa-solid fa-check-circle"></i> {{ getCorrectQuestionIds().size }}
+        </span>
+        <span class="text-danger">
+          <i class="fa-solid fa-times-circle"></i> {{ getIncorrectQuestionIds().size }}
+        </span>
+      </div>
+    }
     <div class="tap-hint">
       <i class="fa-solid fa-chevron-up"></i>
     </div>

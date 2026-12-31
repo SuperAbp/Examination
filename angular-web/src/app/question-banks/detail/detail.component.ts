@@ -8,7 +8,7 @@ import {
   QuestionBankDetailDto,
   QuestionBankKnowledgePointNodeDto,
 } from '@proxy/question-management/question-banks';
-import { PracticeMode, PracticeModeValue } from '../../offline/offline-db';
+import { PracticeMode } from '../../offline/offline-db';
 import { PracticeDataService, QuestionBankCacheStatus } from '../../offline/practice-data.service';
 import { ServerConnectivityService } from '../../offline/server-connectivity.service';
 
@@ -19,13 +19,11 @@ import { ServerConnectivityService } from '../../offline/server-connectivity.ser
   imports: [AsyncPipe, NgTemplateOutlet, CoreModule],
 })
 export class QuestionBanksDetailComponent implements OnInit {
-  readonly PracticeMode = PracticeMode;
   id: string;
   questionBank: QuestionBankDetailDto;
   questionTypes: number[] = [];
   knowledgePoints: QuestionBankKnowledgePointNodeDto[] = [];
   expandedKnowledgePointIds = new Set<string>();
-  practiceMode: PracticeModeValue = PracticeMode.Practice;
   cacheStatus: QuestionBankCacheStatus = { downloaded: false, hasUpdate: false };
   downloading = false;
   loadError = '';
@@ -73,11 +71,6 @@ export class QuestionBanksDetailComponent implements OnInit {
   private setKnowledgePoints(nodes: QuestionBankKnowledgePointNodeDto[]): void {
     this.knowledgePoints = nodes ?? [];
     this.expandedKnowledgePointIds = new Set();
-  }
-
-  setPracticeMode(mode: PracticeModeValue): void {
-    this.practiceMode = mode;
-    this.cdr.markForCheck();
   }
 
   toggleKnowledgePoint(id: string): void {
@@ -140,13 +133,13 @@ export class QuestionBanksDetailComponent implements OnInit {
 
   startFull(): void {
     this.router.navigate([`/question-banks/${this.id}/train`], {
-      queryParams: { mode: this.practiceMode },
+      queryParams: { mode: PracticeMode.Practice },
     });
   }
 
   startByType(type: number): void {
     this.router.navigate([`/question-banks/${this.id}/train`], {
-      queryParams: { mode: this.practiceMode, type },
+      queryParams: { mode: PracticeMode.Practice, type },
     });
   }
 
@@ -156,7 +149,7 @@ export class QuestionBanksDetailComponent implements OnInit {
     }
     this.router.navigate([`/question-banks/${this.id}/train`], {
       queryParams: {
-        mode: this.practiceMode,
+        mode: PracticeMode.Practice,
         knowledgePointId: node.id,
         knowledgePointName: node.name,
       },

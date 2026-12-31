@@ -22,7 +22,9 @@ export class MultipleChoiceComponent {
   @Output() answerChanged = new EventEmitter<string>();
 
   onOptionToggled(option: QuestionOptionDto): void {
-    this.answerChanged.emit(option.id);
+    if (!this.disabled) {
+      this.answerChanged.emit(option.id);
+    }
   }
 
   isSelectedOption(option: QuestionOptionDto): boolean {

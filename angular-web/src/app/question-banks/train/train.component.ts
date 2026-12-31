@@ -6,7 +6,12 @@ import { GetQuestionsInput } from '@proxy/question-management/questions';
 import { GetTrainsInput, TrainingListDto } from '@proxy/training-management';
 import { TrainComponent, TrainConfig } from '@shared/components/train';
 import { findKnowledgePointName } from '../../offline/knowledge-point-tree.util';
-import { PracticeMode, TrainingSource } from '../../offline/offline-db';
+import {
+  parsePracticeMode,
+  PracticeMode,
+  PracticeModeValue,
+  TrainingSource,
+} from '../../offline/offline-db';
 import { PracticeDataService } from '../../offline/practice-data.service';
 
 @Component({
@@ -17,7 +22,7 @@ import { PracticeDataService } from '../../offline/practice-data.service';
   imports: [TrainComponent],
 })
 export class QuestionBanksTrainComponent implements OnInit {
-  mode: number = PracticeMode.Practice;
+  mode: PracticeModeValue = PracticeMode.Practice;
   type?: number;
   knowledgePointId?: string;
   knowledgePointName?: string;
@@ -38,8 +43,7 @@ export class QuestionBanksTrainComponent implements OnInit {
       this.questionBankId = params['id'];
     });
     this.activatedRoute.queryParams.subscribe(queryParams => {
-      const rawMode = queryParams['mode'];
-      this.mode = rawMode !== undefined && rawMode !== '' ? +rawMode : PracticeMode.Practice;
+      this.mode = parsePracticeMode(queryParams['mode']);
 
       const rawType = queryParams['type'];
       this.type = rawType !== undefined && rawType !== '' ? +rawType : undefined;
@@ -102,6 +106,20 @@ export class QuestionBanksTrainComponent implements OnInit {
       return typeLabel ? `${bankTitle} · ${typeLabel}` : bankTitle;
     }
     return bankTitle;
+  }
+
+  onModeChange(mode: PracticeModeValue): void {
+    this.mode = mode;
+    if (this.trainConfig) {
+      this.trainConfig = { ...this.trainConfig, mode };
+    }
+    this.cdr.markForCheck();
+    void this.router.navigate([], {
+      relativeTo: this.activatedRoute,
+      queryParams: { mode },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
   }
 
   goBack(): void {
