@@ -41,12 +41,18 @@ describe('QuestionBanksDetailComponent', () => {
     },
   ];
 
-  function createComponent(knowledgePoints: QuestionBankKnowledgePointNodeDto[] = sampleTree) {
+  function createComponent(
+    knowledgePoints: QuestionBankKnowledgePointNodeDto[] = sampleTree,
+    favoriteCount = 3,
+    mistakeCount = 0,
+  ) {
     practiceDataSpy.getQuestionBankDetail.and.resolveTo({
       detail: { title: '数据结构题库', remark: '简介', contentVersion: 2 },
       questionTypes: [0, 1],
     });
     practiceDataSpy.getQuestionBankKnowledgePoints.and.resolveTo(knowledgePoints);
+    practiceDataSpy.getFavoriteCount.and.resolveTo(favoriteCount);
+    practiceDataSpy.getMistakeCount.and.resolveTo(mistakeCount);
     practiceDataSpy.getQuestionBankCacheStatus.and.resolveTo({
       downloaded: false,
       hasUpdate: false,
@@ -60,6 +66,8 @@ describe('QuestionBanksDetailComponent', () => {
     practiceDataSpy = jasmine.createSpyObj<PracticeDataService>('PracticeDataService', [
       'getQuestionBankDetail',
       'getQuestionBankKnowledgePoints',
+      'getFavoriteCount',
+      'getMistakeCount',
       'getQuestionBankCacheStatus',
       'downloadQuestionBank',
       'clearQuestionBankCache',
@@ -161,5 +169,26 @@ describe('QuestionBanksDetailComponent', () => {
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).not.toContain('知识点专项练习');
+  });
+
+  it('displays 本库收藏 and 本库错题 entries with counts, disables 0-item entry, and navigates for non-empty entry', async () => {
+    const fixture = createComponent(sampleTree, 3, 0);
+    const component = fixture.componentInstance;
+
+    await component.ngOnInit();
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('本库收藏');
+    expect(text).toContain('3 题');
+    expect(text).toContain('本库错题');
+    expect(text).toContain('0 题');
+
+    component.openBankFavorites();
+    expect(routerSpy.navigate).toHaveBeenCalledWith([`/question-banks/${bankId}/favorites`]);
+
+    routerSpy.navigate.calls.reset();
+    component.openBankMistakes();
+    expect(routerSpy.navigate).not.toHaveBeenCalled();
   });
 });

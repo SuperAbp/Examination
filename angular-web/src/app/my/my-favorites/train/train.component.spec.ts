@@ -21,7 +21,7 @@ describe('MyFavoritesTrainComponent', () => {
       'getTrainingPosition',
       'saveTrainingPosition',
     ]);
-    routerSpy = jasmine.createSpyObj<Router>('Router', ['navigate']);
+    routerSpy = jasmine.createSpyObj<Router>('Router', ['navigate', 'navigateByUrl']);
 
     const localizationStub = {
       instant: (key: string) => key,
@@ -64,22 +64,27 @@ describe('MyFavoritesTrainComponent', () => {
     return { fixture, component: fixture.componentInstance };
   }
 
-  it('sets favorite:all positionKey only for full favorites list and omits it for single question or filtered lists', async () => {
+  it('never sets positionKey for favorites entries and forwards bank/knowledgePoint filters to getQuestionIds', async () => {
     const full = setup({});
     await full.component.ngOnInit();
-    expect(full.component.trainConfig.positionKey).toBe('favorite:all');
+    expect(full.component.trainConfig.positionKey).toBeUndefined();
 
-    const single = setup({ questionId: 'q-1' });
-    await single.component.ngOnInit();
-    expect(single.component.trainConfig.positionKey).toBeUndefined();
+    const byKp = setup({
+      questionBankId: 'bank-1',
+      knowledgePointId: 'kp-1',
+      knowledgePointName: '线性表',
+      returnUrl: '/question-banks/bank-1/favorites',
+    });
+    await byKp.component.ngOnInit();
+    expect(byKp.component.trainConfig.positionKey).toBeUndefined();
+    expect(byKp.component.trainConfig.title).toContain('线性表');
+    const lastInput = practiceDataSpy.getQuestionIds.calls.mostRecent().args[0];
+    expect(lastInput.isFavorite).toBeTrue();
+    expect(lastInput.questionBankId).toBe('bank-1');
+    expect(lastInput.knowledgePointId).toBe('kp-1');
 
-    const byType = setup({ type: '0' });
-    await byType.component.ngOnInit();
-    expect(byType.component.trainConfig.positionKey).toBeUndefined();
-
-    const byContent = setup({ questionContent: '链表' });
-    await byContent.component.ngOnInit();
-    expect(byContent.component.trainConfig.positionKey).toBeUndefined();
+    byKp.component.goBack();
+    expect(routerSpy.navigateByUrl).toHaveBeenCalledWith('/question-banks/bank-1/favorites');
   });
 
   it('ignores URL mode queryParam and does not write mode back to URL when switching mode in <app-train>', async () => {

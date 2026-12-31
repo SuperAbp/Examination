@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using SuperAbp.Exam.Favorites;
 using SuperAbp.Exam.KnowledgePoints;
+using SuperAbp.Exam.Mistakes;
 using SuperAbp.Exam.QuestionManagement.QuestionKnowledgePoints;
 using System;
 using System.Collections.Generic;
@@ -17,12 +18,14 @@ namespace SuperAbp.Exam.QuestionManagement.Questions
     public class QuestionAppService(
         IQuestionRepository questionRepository,
         IFavoriteRepository favoriteRepository,
+        IMistakeRepository mistakeRepository,
         IKnowledgePointRepository knowledgePointRepository,
         IQuestionKnowledgePointRepository questionKnowledgePointRepository,
         QuestionManager questionManager) : ExamAppService, IQuestionAppService
     {
         public IQuestionRepository QuestionRepository { get; } = questionRepository;
         public IFavoriteRepository FavoriteRepository { get; } = favoriteRepository;
+        protected IMistakeRepository MistakeRepository { get; } = mistakeRepository;
         protected IKnowledgePointRepository KnowledgePointRepository { get; } = knowledgePointRepository;
         protected IQuestionKnowledgePointRepository QuestionKnowledgePointRepository { get; } = questionKnowledgePointRepository;
         protected QuestionManager QuestionManager { get; } = questionManager;
@@ -76,43 +79,21 @@ namespace SuperAbp.Exam.QuestionManagement.Questions
                             where f.CreatorId == CurrentUser.GetId()
                             select q;
             }
+            if (input.IsMistake)
+            {
+                var mistakeQueryable = await MistakeRepository.GetQueryableAsync();
+                queryable = from q in queryable
+                            join m in mistakeQueryable on q.Id equals m.QuestionId
+                            where m.UserId == CurrentUser.GetId()
+                            select q;
+            }
             return queryable;
         }
 
         private async Task<List<Guid>> GetKnowledgePointSubtreeIdsAsync(Guid? questionBankId, Guid rootKnowledgePointId)
         {
             List<KnowledgePoint> knowledgePoints = await KnowledgePointRepository.GetListAsync(questionBankId: questionBankId);
-            if (knowledgePoints.All(kp => kp.Id != rootKnowledgePointId))
-            {
-                return [];
-            }
-
-            Dictionary<Guid, List<Guid>> childrenByParent = knowledgePoints
-                .Where(kp => kp.ParentId.HasValue)
-                .GroupBy(kp => kp.ParentId!.Value)
-                .ToDictionary(g => g.Key, g => g.Select(kp => kp.Id).ToList());
-
-            HashSet<Guid> result = [];
-            Queue<Guid> queue = new();
-            queue.Enqueue(rootKnowledgePointId);
-            while (queue.Count > 0)
-            {
-                Guid current = queue.Dequeue();
-                if (!result.Add(current))
-                {
-                    continue;
-                }
-
-                if (childrenByParent.TryGetValue(current, out var children))
-                {
-                    foreach (Guid childId in children)
-                    {
-                        queue.Enqueue(childId);
-                    }
-                }
-            }
-
-            return result.ToList();
+            return KnowledgePointTreeHelper.CollectSubtreeIds(knowledgePoints, rootKnowledgePointId);
         }
 
         public virtual async Task<QuestionDetailDto> GetAsync(Guid id)

@@ -81,6 +81,14 @@ public abstract class OfflinePracticeAppServiceTests<TStartupModule> : ExamAppli
     [Fact]
     public async Task Should_Get_User_Offline_Practice_Package()
     {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var q11 = await _questionRepository.GetAsync(_testData.Question11Id);
+            var q21 = await _questionRepository.GetAsync(_testData.Question21Id);
+            await _questionManager.SetKnowledgePointAsync(q11, [_testData.KnowledgePoint11Id]);
+            await _questionManager.SetKnowledgePointAsync(q21, [_testData.KnowledgePointBank2Id]);
+        });
+
         await _favoriteAppService.CreateAsync(_testData.Question11Id);
         await _trainingAppService.SyncAsync(new TrainingSyncInput
         {
@@ -94,16 +102,51 @@ public abstract class OfflinePracticeAppServiceTests<TStartupModule> : ExamAppli
                     Right = false,
                     ClientUpdatedAt = DateTime.UtcNow,
                     WrongCountDelta = 2
+                },
+                new TrainingSyncItemDto
+                {
+                    QuestionId = _testData.Question21Id,
+                    QuestionBankId = _testData.QuestionBank2Id,
+                    TrainingSource = TrainingSource.QuestionBank.Value,
+                    Right = false,
+                    ClientUpdatedAt = DateTime.UtcNow,
+                    WrongCountDelta = 1
                 }
             ]
         });
 
         var package = await _offlinePracticeAppService.GetUserPracticePackageAsync();
-        package.Favorites.ShouldContain(f => f.QuestionId == _testData.Question11Id);
-        package.Mistakes.ShouldContain(m => m.QuestionId == _testData.Question12Id && m.ErrorCount >= 2);
+        package.Favorites.ShouldContain(f =>
+            f.QuestionId == _testData.Question11Id
+            && f.QuestionBankId == _testData.QuestionBank1Id
+            && f.QuestionBankTitle == _testData.QuestionBank1Title
+            && f.KnowledgePointIds.Contains(_testData.KnowledgePoint11Id)
+            && f.KnowledgePoints.Contains(_testData.KnowledgePoint11Name));
+        package.Mistakes.ShouldContain(m =>
+            m.QuestionId == _testData.Question12Id
+            && m.ErrorCount >= 2
+            && m.QuestionBankId == _testData.QuestionBank1Id);
+        package.Mistakes.ShouldContain(m =>
+            m.QuestionId == _testData.Question21Id
+            && m.QuestionBankId == _testData.QuestionBank2Id
+            && m.KnowledgePointIds.Contains(_testData.KnowledgePointBank2Id));
         package.Questions.ShouldContain(q => q.Id == _testData.Question11Id && q.Options.Count > 0);
         package.Questions.ShouldContain(q => q.Id == _testData.Question12Id && q.Options.Count > 0);
         package.Trainings.ShouldContain(t => t.QuestionId == _testData.Question12Id);
+
+        package.QuestionBanks.ShouldContain(b => b.Id == _testData.QuestionBank1Id && b.Title == _testData.QuestionBank1Title);
+        package.QuestionBanks.ShouldContain(b => b.Id == _testData.QuestionBank2Id && b.Title == _testData.QuestionBank2Title);
+        package.KnowledgePoints.ShouldContain(kp =>
+            kp.Id == _testData.KnowledgePoint1Id
+            && kp.QuestionBankId == _testData.QuestionBank1Id
+            && kp.ParentId == null);
+        package.KnowledgePoints.ShouldContain(kp =>
+            kp.Id == _testData.KnowledgePoint11Id
+            && kp.QuestionBankId == _testData.QuestionBank1Id
+            && kp.ParentId == _testData.KnowledgePoint1Id);
+        package.KnowledgePoints.ShouldContain(kp =>
+            kp.Id == _testData.KnowledgePointBank2Id
+            && kp.QuestionBankId == _testData.QuestionBank2Id);
     }
 
     [Fact]

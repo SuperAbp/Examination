@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Threading.Tasks;
+using SuperAbp.Exam.QuestionManagement.QuestionBanks;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
 
@@ -19,8 +20,19 @@ public interface IFavoriteAppService : IApplicationService
     /// <summary>
     /// 数量
     /// </summary>
+    /// <param name="questionBankId">题库Id</param>
     /// <returns>结果</returns>
-    Task<long> GetCountAsync();
+    Task<long> GetCountAsync(Guid? questionBankId = null);
+
+    /// <summary>
+    /// 包含收藏题目的题库列表
+    /// </summary>
+    Task<ListResultDto<PracticeQuestionBankSummaryDto>> GetQuestionBanksAsync();
+
+    /// <summary>
+    /// 指定题库下存在收藏题目的知识点树（已裁剪空分支）
+    /// </summary>
+    Task<ListResultDto<QuestionBankKnowledgePointNodeDto>> GetKnowledgePointsAsync(Guid questionBankId);
 
     /// <summary>
     /// 详情

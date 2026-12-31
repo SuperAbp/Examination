@@ -23,7 +23,7 @@ export class QuestionService {
     this.restService.request<any, ListResultDto<string>>({
       method: 'GET',
       url: '/api/questions/ids',
-      params: { content: input.content, questionType: input.questionType, isFavorite: input.isFavorite, questionId: input.questionId, questionBankId: input.questionBankId, knowledgePointId: input.knowledgePointId },
+      params: { content: input.content, questionType: input.questionType, isFavorite: input.isFavorite, isMistake: input.isMistake, questionId: input.questionId, questionBankId: input.questionBankId, knowledgePointId: input.knowledgePointId },
     },
     { apiName: this.apiName,...config });
   
@@ -32,7 +32,7 @@ export class QuestionService {
     this.restService.request<any, PagedResultDto<QuestionListDto>>({
       method: 'GET',
       url: '/api/questions',
-      params: { content: input.content, questionType: input.questionType, isFavorite: input.isFavorite, questionId: input.questionId, questionBankId: input.questionBankId, knowledgePointId: input.knowledgePointId },
+      params: { content: input.content, questionType: input.questionType, isFavorite: input.isFavorite, isMistake: input.isMistake, questionId: input.questionId, questionBankId: input.questionBankId, knowledgePointId: input.knowledgePointId },
     },
     { apiName: this.apiName,...config });
 }

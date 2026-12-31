@@ -70,11 +70,7 @@ export function buildTrainingPositionKey(scope: TrainingPositionScope): string |
     return `bank:${scope.questionBankId}:all`;
   }
 
-  if (scope.questionId || scope.type !== undefined || scope.questionContent) {
-    return undefined;
-  }
-
-  return scope.source === TrainingSource.Favorite ? 'favorite:all' : 'mistake:all';
+  return undefined;
 }
 
 export function needsPackageSchemaUpgrade(record?: OfflineQuestionBankRecord): boolean {
@@ -123,16 +119,24 @@ export interface OfflineTrainingRecord {
 export interface OfflineFavoriteRecord {
   questionId: string;
   id?: string;
+  questionBankId?: string;
+  questionBankTitle?: string;
   questionContent?: string;
   questionType?: number;
+  knowledgePointIds?: string[];
+  knowledgePoints?: string[];
   creationTime: string;
 }
 
 export interface OfflineMistakeRecord {
   questionId: string;
   id?: string;
+  questionBankId?: string;
+  questionBankTitle?: string;
   questionContent?: string;
   questionType?: number;
+  knowledgePointIds?: string[];
+  knowledgePoints?: string[];
   errorCount: number;
   lastWrongTime: string;
 }

@@ -9,10 +9,24 @@ namespace SuperAbp.Exam.Mistakes;
 
 public interface IMistakeRepository : IRepository<Mistake, Guid>
 {
-    Task<List<MistakeWithDetails>> GetListAsync(string? sorting = null, int skipCount = 0, int maxResultCount = int.MaxValue,
-        Guid? userId = null, string? questionContent = null, QuestionType? questionType = null, CancellationToken cancellationToken = default);
+    Task<List<MistakeWithDetails>> GetListAsync(
+        string? sorting = null,
+        int skipCount = 0,
+        int maxResultCount = int.MaxValue,
+        Guid? userId = null,
+        string? questionContent = null,
+        QuestionType? questionType = null,
+        Guid? questionBankId = null,
+        IReadOnlyCollection<Guid>? knowledgePointIds = null,
+        CancellationToken cancellationToken = default);
 
-    Task<long> CountAsync(Guid? userId, string? questionContent = null, QuestionType? questionType = null, CancellationToken cancellationToken = default);
+    Task<long> CountAsync(
+        Guid? userId,
+        string? questionContent = null,
+        QuestionType? questionType = null,
+        Guid? questionBankId = null,
+        IReadOnlyCollection<Guid>? knowledgePointIds = null,
+        CancellationToken cancellationToken = default);
 
     /// <summary>
     /// 删除

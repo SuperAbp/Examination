@@ -12,6 +12,7 @@ import { FavoriteListDto, GetFavoritesInput } from '@proxy/favorites/models';
 import { GetMistakesInput, MistakeListDto } from '@proxy/mistakes/models';
 import {
   GetQuestionBanksInput,
+  PracticeQuestionBankSummaryDto,
   QuestionBankDetailDto,
   QuestionBankKnowledgePointNodeDto,
   QuestionBankListDto,
@@ -21,6 +22,7 @@ import { GetTrainsInput, TrainingListDto } from '@proxy/training-management/mode
 import { firstValueFrom, Subject } from 'rxjs';
 import {
   buildKnowledgePointTree,
+  buildPrunedKnowledgePointTree,
   collectKnowledgePointSubtreeIds,
   flattenKnowledgePointTree,
 } from './knowledge-point-tree.util';
@@ -141,7 +143,7 @@ export class PracticeDataService {
     }
 
     const local = await offlineDb.questionBanks.get(id);
-    if (!local) {
+    if (!local || !local.downloaded) {
       throw new Error('该题库尚未缓存，请联网后下载缓存');
     }
     return {
@@ -152,6 +154,20 @@ export class PracticeDataService {
       },
       questionTypes: local.questionTypes ?? [],
     };
+  }
+
+  async getQuestionBankTitle(id: string): Promise<string> {
+    if (!this.connectivity.isOffline) {
+      try {
+        const detail = await firstValueFrom(this.questionBankService.get(id));
+        return detail.title ?? '';
+      } catch {
+        // Fallback to local cache
+      }
+    }
+
+    const local = await offlineDb.questionBanks.get(id);
+    return local?.title ?? '';
   }
 
   async getQuestionBankKnowledgePoints(
@@ -255,14 +271,19 @@ export class PracticeDataService {
         }
 
         const questionMap = new Map(questions.map(q => [q.id!, q]));
+        const bankTitle = pkg.questionBank?.title ?? existing?.title ?? '';
         for (const favQId of favoriteIds) {
           const q = questionMap.get(favQId);
           const existingFav = await offlineDb.favorites.get(favQId);
           await offlineDb.favorites.put({
             questionId: favQId,
             id: existingFav?.id,
+            questionBankId: q?.questionBankId ?? existingFav?.questionBankId ?? id,
+            questionBankTitle: bankTitle || existingFav?.questionBankTitle,
             questionContent: q?.content ?? existingFav?.questionContent,
             questionType: q?.questionType ?? existingFav?.questionType,
+            knowledgePointIds: q?.knowledgePointIds ?? existingFav?.knowledgePointIds,
+            knowledgePoints: q?.knowledgePoints ?? existingFav?.knowledgePoints,
             creationTime: existingFav?.creationTime ?? now,
           });
         }
@@ -311,12 +332,27 @@ export class PracticeDataService {
           offlineDb.questions.where('questionBankId').equals(id).primaryKeys(),
         ]);
         const keepSet = new Set<string>([...(favIds as string[]), ...(mistakeIds as string[])]);
-        const deletable = (bankQuestions as string[]).filter(qId => !keepSet.has(qId));
+        const bankQuestionIds = bankQuestions as string[];
+        const deletable = bankQuestionIds.filter(qId => !keepSet.has(qId));
         if (deletable.length > 0) {
           await offlineDb.questions.bulkDelete(deletable);
         }
-        await offlineDb.knowledgePoints.where('questionBankId').equals(id).delete();
-        await offlineDb.questionBanks.delete(id);
+        const hasRetainedQuestions = bankQuestionIds.some(qId => keepSet.has(qId));
+        if (hasRetainedQuestions) {
+          const existingBank = await offlineDb.questionBanks.get(id);
+          if (existingBank) {
+            await offlineDb.questionBanks.put({
+              ...existingBank,
+              questionTypes: [],
+              questionCount: 0,
+              downloaded: false,
+              downloadedAt: undefined,
+            });
+          }
+        } else {
+          await offlineDb.knowledgePoints.where('questionBankId').equals(id).delete();
+          await offlineDb.questionBanks.delete(id);
+        }
       },
     );
     this.bankCacheUpdatedSubject.next(id);
@@ -332,8 +368,57 @@ export class PracticeDataService {
 
     await offlineDb.transaction(
       'rw',
-      [offlineDb.favorites, offlineDb.mistakes, offlineDb.questions, offlineDb.trainings],
+      [
+        offlineDb.questionBanks,
+        offlineDb.knowledgePoints,
+        offlineDb.favorites,
+        offlineDb.mistakes,
+        offlineDb.questions,
+        offlineDb.trainings,
+      ],
       async () => {
+        if (pkg.questionBanks?.length) {
+          for (const bank of pkg.questionBanks) {
+            const existing = await offlineDb.questionBanks.get(bank.id);
+            if (existing) {
+              await offlineDb.questionBanks.put({
+                ...existing,
+                title: bank.title,
+                remark: bank.remark ?? existing.remark,
+              });
+            } else {
+              await offlineDb.questionBanks.put({
+                id: bank.id,
+                title: bank.title,
+                remark: bank.remark,
+                contentVersion: bank.contentVersion,
+                questionTypes: [],
+                questionCount: 0,
+                downloaded: false,
+              });
+            }
+          }
+        }
+
+        const kpBankIds = new Set<string>([
+          ...(pkg.questionBanks ?? []).map(b => b.id),
+          ...(pkg.knowledgePoints ?? []).map(kp => kp.questionBankId),
+        ]);
+        for (const bankId of kpBankIds) {
+          await offlineDb.knowledgePoints.where('questionBankId').equals(bankId).delete();
+        }
+        if (pkg.knowledgePoints?.length) {
+          await offlineDb.knowledgePoints.bulkPut(
+            pkg.knowledgePoints.map(kp => ({
+              id: kp.id,
+              questionBankId: kp.questionBankId,
+              parentId: kp.parentId,
+              name: kp.name,
+              order: kp.order,
+            })),
+          );
+        }
+
         await offlineDb.favorites.clear();
         if (pkg.favorites?.length) {
           await offlineDb.favorites.bulkPut(
@@ -342,8 +427,12 @@ export class PracticeDataService {
               .map(f => ({
                 questionId: f.questionId!,
                 id: f.id,
+                questionBankId: f.questionBankId,
+                questionBankTitle: f.questionBankTitle,
                 questionContent: f.questionContent,
                 questionType: f.questionType,
+                knowledgePointIds: f.knowledgePointIds,
+                knowledgePoints: f.knowledgePoints,
                 creationTime: f.creationTime ?? now,
               })),
           );
@@ -357,8 +446,12 @@ export class PracticeDataService {
               .map(m => ({
                 questionId: m.questionId!,
                 id: m.id,
+                questionBankId: m.questionBankId,
+                questionBankTitle: m.questionBankTitle,
                 questionContent: m.questionContent,
                 questionType: m.questionType,
+                knowledgePointIds: m.knowledgePointIds,
+                knowledgePoints: m.knowledgePoints,
                 errorCount: m.errorCount,
                 lastWrongTime:
                   m.lastModificationTime instanceof Date
@@ -409,18 +502,53 @@ export class PracticeDataService {
       }
     }
 
-    if (input.isFavorite) {
-      let favs = await offlineDb.favorites.toArray();
+    if (input.isFavorite || input.isMistake) {
+      const records = input.isFavorite
+        ? await offlineDb.favorites.toArray()
+        : await offlineDb.mistakes.toArray();
+      const ids = records.map(r => r.questionId);
+      const cachedQuestions = await offlineDb.questions.bulkGet(ids);
+      let pairs = records
+        .map((r, idx) => ({ record: r, question: cachedQuestions[idx] }))
+        .filter((p): p is { record: typeof records[number]; question: QuestionDetailDto } =>
+          Boolean(p.question),
+        );
+
+      if (input.questionId) {
+        pairs = pairs.filter(p => p.record.questionId === input.questionId);
+      }
+      if (input.questionBankId) {
+        pairs = pairs.filter(
+          p => (p.question.questionBankId ?? p.record.questionBankId) === input.questionBankId,
+        );
+      }
       if (input.questionType !== undefined && input.questionType !== null) {
-        favs = favs.filter(f => f.questionType === input.questionType);
+        pairs = pairs.filter(p => p.question.questionType === input.questionType);
       }
       if (input.content?.trim()) {
         const kw = input.content.trim().toLowerCase();
-        favs = favs.filter(f => (f.questionContent ?? '').toLowerCase().includes(kw));
+        pairs = pairs.filter(p =>
+          (p.question.content ?? p.record.questionContent ?? '').toLowerCase().includes(kw),
+        );
       }
-      const favIds = favs.map(f => f.questionId);
-      const cachedQuestions = await offlineDb.questions.bulkGet(favIds);
-      return favIds.filter((_, idx) => Boolean(cachedQuestions[idx]));
+      if (input.knowledgePointId) {
+        const kpRecords = input.questionBankId
+          ? await offlineDb.knowledgePoints
+              .where('questionBankId')
+              .equals(input.questionBankId)
+              .toArray()
+          : await offlineDb.knowledgePoints.toArray();
+        const subtreeIds = collectKnowledgePointSubtreeIds(kpRecords, input.knowledgePointId);
+        if (subtreeIds.size === 0) {
+          return [];
+        }
+        pairs = pairs.filter(p =>
+          (p.question.knowledgePointIds ?? p.record.knowledgePointIds ?? []).some(kpId =>
+            subtreeIds.has(kpId),
+          ),
+        );
+      }
+      return pairs.map(p => p.record.questionId);
     }
 
     if (input.questionBankId) {
@@ -576,12 +704,20 @@ export class PracticeDataService {
 
     // If answered wrong, immediately update local mistakes table
     if (!params.right) {
-      const existingMistake = await offlineDb.mistakes.get(params.questionId);
+      const [existingMistake, cachedQuestion, cachedBank] = await Promise.all([
+        offlineDb.mistakes.get(params.questionId),
+        offlineDb.questions.get(params.questionId),
+        params.questionBankId ? offlineDb.questionBanks.get(params.questionBankId) : Promise.resolve(undefined),
+      ]);
       await offlineDb.mistakes.put({
         questionId: params.questionId,
         id: existingMistake?.id,
-        questionContent: params.questionMeta?.content ?? existingMistake?.questionContent ?? '',
-        questionType: params.questionMeta?.questionType ?? existingMistake?.questionType ?? 0,
+        questionBankId: params.questionBankId || existingMistake?.questionBankId || cachedQuestion?.questionBankId,
+        questionBankTitle: existingMistake?.questionBankTitle ?? cachedBank?.title,
+        questionContent: params.questionMeta?.content ?? existingMistake?.questionContent ?? cachedQuestion?.content ?? '',
+        questionType: params.questionMeta?.questionType ?? existingMistake?.questionType ?? cachedQuestion?.questionType ?? 0,
+        knowledgePointIds: existingMistake?.knowledgePointIds ?? cachedQuestion?.knowledgePointIds,
+        knowledgePoints: existingMistake?.knowledgePoints ?? cachedQuestion?.knowledgePoints,
         errorCount: (existingMistake?.errorCount ?? 0) + 1,
         lastWrongTime: now,
       });
@@ -673,12 +809,21 @@ export class PracticeDataService {
     const now = new Date().toISOString();
 
     if (nextIsFavorite) {
-      const existing = await offlineDb.favorites.get(questionId);
+      const [existing, cachedQuestion] = await Promise.all([
+        offlineDb.favorites.get(questionId),
+        offlineDb.questions.get(questionId),
+      ]);
+      const bankId = existing?.questionBankId ?? cachedQuestion?.questionBankId;
+      const cachedBank = bankId ? await offlineDb.questionBanks.get(bankId) : undefined;
       await offlineDb.favorites.put({
         questionId,
         id: existing?.id,
-        questionContent: questionMeta?.content ?? existing?.questionContent ?? '',
-        questionType: questionMeta?.questionType ?? existing?.questionType ?? 0,
+        questionBankId: bankId,
+        questionBankTitle: existing?.questionBankTitle ?? cachedBank?.title,
+        questionContent: questionMeta?.content ?? existing?.questionContent ?? cachedQuestion?.content ?? '',
+        questionType: questionMeta?.questionType ?? existing?.questionType ?? cachedQuestion?.questionType ?? 0,
+        knowledgePointIds: existing?.knowledgePointIds ?? cachedQuestion?.knowledgePointIds,
+        knowledgePoints: existing?.knowledgePoints ?? cachedQuestion?.knowledgePoints,
         creationTime: existing?.creationTime ?? now,
       });
     } else {
@@ -701,6 +846,175 @@ export class PracticeDataService {
     await this.offlineSync.enqueueFavorite(questionId, nextIsFavorite, now);
   }
 
+  async getFavoriteCount(questionBankId?: string): Promise<number> {
+    if (!this.connectivity.isOffline) {
+      try {
+        return await firstValueFrom(this.favoriteService.getCount(questionBankId));
+      } catch {
+        // Fallback to local cache
+      }
+    }
+
+    const favs = await offlineDb.favorites.toArray();
+    if (!questionBankId) {
+      return favs.length;
+    }
+    const questions = await offlineDb.questions.bulkGet(favs.map(f => f.questionId));
+    return favs.filter((f, idx) => (f.questionBankId ?? questions[idx]?.questionBankId) === questionBankId).length;
+  }
+
+  async getMistakeCount(questionBankId?: string): Promise<number> {
+    if (!this.connectivity.isOffline) {
+      try {
+        return await firstValueFrom(this.mistakeService.getCount(questionBankId));
+      } catch {
+        // Fallback to local cache
+      }
+    }
+
+    const mistakes = await offlineDb.mistakes.toArray();
+    if (!questionBankId) {
+      return mistakes.length;
+    }
+    const questions = await offlineDb.questions.bulkGet(mistakes.map(m => m.questionId));
+    return mistakes.filter((m, idx) => (m.questionBankId ?? questions[idx]?.questionBankId) === questionBankId).length;
+  }
+
+  async getFavoriteQuestionBanks(): Promise<PracticeQuestionBankSummaryDto[]> {
+    if (!this.connectivity.isOffline) {
+      try {
+        const res = await firstValueFrom(this.favoriteService.getQuestionBanks());
+        return res.items ?? [];
+      } catch {
+        // Fallback to local cache
+      }
+    }
+
+    const favs = await offlineDb.favorites.toArray();
+    return this.buildOfflineBankSummaries(favs);
+  }
+
+  async getMistakeQuestionBanks(): Promise<PracticeQuestionBankSummaryDto[]> {
+    if (!this.connectivity.isOffline) {
+      try {
+        const res = await firstValueFrom(this.mistakeService.getQuestionBanks());
+        return res.items ?? [];
+      } catch {
+        // Fallback to local cache
+      }
+    }
+
+    const mistakes = await offlineDb.mistakes.toArray();
+    return this.buildOfflineBankSummaries(mistakes);
+  }
+
+  async getFavoriteKnowledgePoints(
+    questionBankId: string,
+  ): Promise<QuestionBankKnowledgePointNodeDto[]> {
+    if (!this.connectivity.isOffline) {
+      try {
+        const res = await firstValueFrom(this.favoriteService.getKnowledgePoints(questionBankId));
+        return res.items ?? [];
+      } catch {
+        // Fallback to local cache
+      }
+    }
+
+    const favs = await offlineDb.favorites.toArray();
+    return this.buildOfflinePrunedKpTree(questionBankId, favs);
+  }
+
+  async getMistakeKnowledgePoints(
+    questionBankId: string,
+  ): Promise<QuestionBankKnowledgePointNodeDto[]> {
+    if (!this.connectivity.isOffline) {
+      try {
+        const res = await firstValueFrom(this.mistakeService.getKnowledgePoints(questionBankId));
+        return res.items ?? [];
+      } catch {
+        // Fallback to local cache
+      }
+    }
+
+    const mistakes = await offlineDb.mistakes.toArray();
+    return this.buildOfflinePrunedKpTree(questionBankId, mistakes);
+  }
+
+  private async buildOfflineBankSummaries(
+    records: Array<{ questionId: string; questionBankId?: string; questionBankTitle?: string }>,
+  ): Promise<PracticeQuestionBankSummaryDto[]> {
+    if (records.length === 0) {
+      return [];
+    }
+    const [questions, banks] = await Promise.all([
+      offlineDb.questions.bulkGet(records.map(r => r.questionId)),
+      offlineDb.questionBanks.toArray(),
+    ]);
+    const bankTitleById = new Map(banks.map(b => [b.id, b.title]));
+    const counts = new Map<string, { title: string; count: number }>();
+
+    records.forEach((r, idx) => {
+      const bankId = r.questionBankId ?? questions[idx]?.questionBankId;
+      if (!bankId) {
+        return;
+      }
+      const existing = counts.get(bankId);
+      if (existing) {
+        existing.count++;
+      } else {
+        counts.set(bankId, {
+          title: r.questionBankTitle ?? bankTitleById.get(bankId) ?? '',
+          count: 1,
+        });
+      }
+    });
+
+    return Array.from(counts.entries()).map(([id, info]) => ({
+      id,
+      title: info.title,
+      questionCount: info.count,
+    }));
+  }
+
+  private async buildOfflinePrunedKpTree(
+    questionBankId: string,
+    records: Array<{
+      questionId: string;
+      questionBankId?: string;
+      knowledgePointIds?: string[];
+      knowledgePoints?: string[];
+    }>,
+  ): Promise<QuestionBankKnowledgePointNodeDto[]> {
+    const [kpRecords, cachedQuestions] = await Promise.all([
+      offlineDb.knowledgePoints.where('questionBankId').equals(questionBankId).toArray(),
+      offlineDb.questions.bulkGet(records.map(r => r.questionId)),
+    ]);
+    if (kpRecords.length === 0) {
+      return [];
+    }
+
+    const bankQuestions: QuestionDetailDto[] = [];
+    records.forEach((r, idx) => {
+      const q = cachedQuestions[idx];
+      const bankId = q?.questionBankId ?? r.questionBankId;
+      if (bankId !== questionBankId) {
+        return;
+      }
+      bankQuestions.push(
+        q ?? {
+          id: r.questionId,
+          questionBankId,
+          questionType: 0,
+          knowledgePointIds: r.knowledgePointIds ?? [],
+          knowledgePoints: r.knowledgePoints ?? [],
+          options: [],
+        },
+      );
+    });
+
+    return buildPrunedKnowledgePointTree(kpRecords, bankQuestions);
+  }
+
   async getFavoritesList(input: GetFavoritesInput): Promise<PagedResultDto<FavoriteListDto>> {
     if (!this.connectivity.isOffline) {
       try {
@@ -711,26 +1025,67 @@ export class PracticeDataService {
       }
     }
 
-    let items = await offlineDb.favorites.toArray();
+    const [rawItems, banks] = await Promise.all([
+      offlineDb.favorites.toArray(),
+      offlineDb.questionBanks.toArray(),
+    ]);
+    const bankTitleById = new Map(banks.map(b => [b.id, b.title]));
+    const cachedQuestions = await offlineDb.questions.bulkGet(rawItems.map(f => f.questionId));
+    let items = rawItems.map((f, idx) => {
+      const q = cachedQuestions[idx];
+      const bankId = f.questionBankId ?? q?.questionBankId;
+      return {
+        record: f,
+        questionBankId: bankId,
+        questionBankTitle: f.questionBankTitle ?? (bankId ? bankTitleById.get(bankId) : undefined) ?? '',
+        knowledgePointIds: f.knowledgePointIds ?? q?.knowledgePointIds ?? [],
+        knowledgePoints: f.knowledgePoints ?? q?.knowledgePoints ?? [],
+        questionContent: f.questionContent ?? q?.content ?? '',
+        questionType: f.questionType ?? q?.questionType ?? 0,
+      };
+    });
+
+    if (input.questionBankId) {
+      items = items.filter(i => i.questionBankId === input.questionBankId);
+    }
+    if (input.knowledgePointId) {
+      const kpRecords = input.questionBankId
+        ? await offlineDb.knowledgePoints
+            .where('questionBankId')
+            .equals(input.questionBankId)
+            .toArray()
+        : await offlineDb.knowledgePoints.toArray();
+      const subtreeIds = collectKnowledgePointSubtreeIds(kpRecords, input.knowledgePointId);
+      items =
+        subtreeIds.size === 0
+          ? []
+          : items.filter(i => i.knowledgePointIds.some(kpId => subtreeIds.has(kpId)));
+    }
     if (input.questionType !== undefined && input.questionType !== null) {
-      items = items.filter(f => f.questionType === input.questionType);
+      items = items.filter(i => i.questionType === input.questionType);
     }
     if (input.questionContent?.trim()) {
       const kw = input.questionContent.trim().toLowerCase();
-      items = items.filter(f => (f.questionContent ?? '').toLowerCase().includes(kw));
+      items = items.filter(i => i.questionContent.toLowerCase().includes(kw));
     }
-    items.sort((a, b) => (b.creationTime || '').localeCompare(a.creationTime || ''));
+    items.sort((a, b) =>
+      (b.record.creationTime || '').localeCompare(a.record.creationTime || ''),
+    );
     const skip = input.skipCount ?? 0;
     const max = input.maxResultCount ?? 10;
     const page = items.slice(skip, skip + max);
     return {
       totalCount: items.length,
-      items: page.map(f => ({
-        id: f.id,
-        questionId: f.questionId,
-        questionContent: f.questionContent ?? '',
-        questionType: f.questionType ?? 0,
-        creationTime: f.creationTime,
+      items: page.map(i => ({
+        id: i.record.id,
+        questionId: i.record.questionId,
+        questionBankId: i.questionBankId,
+        questionBankTitle: i.questionBankTitle,
+        questionContent: i.questionContent,
+        questionType: i.questionType,
+        knowledgePointIds: i.knowledgePointIds,
+        knowledgePoints: i.knowledgePoints,
+        creationTime: i.record.creationTime,
       })),
     };
   }
@@ -745,27 +1100,68 @@ export class PracticeDataService {
       }
     }
 
-    let items = await offlineDb.mistakes.toArray();
+    const [rawItems, banks] = await Promise.all([
+      offlineDb.mistakes.toArray(),
+      offlineDb.questionBanks.toArray(),
+    ]);
+    const bankTitleById = new Map(banks.map(b => [b.id, b.title]));
+    const cachedQuestions = await offlineDb.questions.bulkGet(rawItems.map(m => m.questionId));
+    let items = rawItems.map((m, idx) => {
+      const q = cachedQuestions[idx];
+      const bankId = m.questionBankId ?? q?.questionBankId;
+      return {
+        record: m,
+        questionBankId: bankId,
+        questionBankTitle: m.questionBankTitle ?? (bankId ? bankTitleById.get(bankId) : undefined) ?? '',
+        knowledgePointIds: m.knowledgePointIds ?? q?.knowledgePointIds ?? [],
+        knowledgePoints: m.knowledgePoints ?? q?.knowledgePoints ?? [],
+        questionContent: m.questionContent ?? q?.content ?? '',
+        questionType: m.questionType ?? q?.questionType ?? 0,
+      };
+    });
+
+    if (input.questionBankId) {
+      items = items.filter(i => i.questionBankId === input.questionBankId);
+    }
+    if (input.knowledgePointId) {
+      const kpRecords = input.questionBankId
+        ? await offlineDb.knowledgePoints
+            .where('questionBankId')
+            .equals(input.questionBankId)
+            .toArray()
+        : await offlineDb.knowledgePoints.toArray();
+      const subtreeIds = collectKnowledgePointSubtreeIds(kpRecords, input.knowledgePointId);
+      items =
+        subtreeIds.size === 0
+          ? []
+          : items.filter(i => i.knowledgePointIds.some(kpId => subtreeIds.has(kpId)));
+    }
     if (input.questionType !== undefined && input.questionType !== null) {
-      items = items.filter(m => m.questionType === input.questionType);
+      items = items.filter(i => i.questionType === input.questionType);
     }
     if (input.questionContent?.trim()) {
       const kw = input.questionContent.trim().toLowerCase();
-      items = items.filter(m => (m.questionContent ?? '').toLowerCase().includes(kw));
+      items = items.filter(i => i.questionContent.toLowerCase().includes(kw));
     }
-    items.sort((a, b) => (b.lastWrongTime || '').localeCompare(a.lastWrongTime || ''));
+    items.sort((a, b) =>
+      (b.record.lastWrongTime || '').localeCompare(a.record.lastWrongTime || ''),
+    );
     const skip = input.skipCount ?? 0;
     const max = input.maxResultCount ?? 10;
     const page = items.slice(skip, skip + max);
     return {
       totalCount: items.length,
-      items: page.map(m => ({
-        id: m.id,
-        questionId: m.questionId,
-        questionContent: m.questionContent ?? '',
-        questionType: m.questionType ?? 0,
-        errorCount: m.errorCount,
-        creationTime: m.lastWrongTime,
+      items: page.map(i => ({
+        id: i.record.id,
+        questionId: i.record.questionId,
+        questionBankId: i.questionBankId,
+        questionBankTitle: i.questionBankTitle,
+        questionContent: i.questionContent,
+        questionType: i.questionType,
+        knowledgePointIds: i.knowledgePointIds,
+        knowledgePoints: i.knowledgePoints,
+        errorCount: i.record.errorCount,
+        creationTime: i.record.lastWrongTime,
       })),
     };
   }
