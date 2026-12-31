@@ -50,7 +50,7 @@ describe('PracticeCollectionComponent', () => {
 
   async function setup(routeParams: Record<string, string> = {}) {
     practiceDataSpy = jasmine.createSpyObj<PracticeDataService>('PracticeDataService', [
-      'getQuestionBankDetail',
+      'getQuestionBankTitle',
       'getFavoriteQuestionBanks',
       'getMistakeQuestionBanks',
       'getFavoriteKnowledgePoints',
@@ -69,10 +69,7 @@ describe('PracticeCollectionComponent', () => {
     isOfflineSubject = new BehaviorSubject<boolean>(false);
 
     optionServiceSpy.getQuestionTypes.and.returnValue(of({ 0: 'Single', 1: 'Multi' }));
-    practiceDataSpy.getQuestionBankDetail.and.resolveTo({
-      detail: { title: '数据结构题库', remark: '', contentVersion: 1 },
-      questionTypes: [0, 1],
-    });
+    practiceDataSpy.getQuestionBankTitle.and.resolveTo('数据结构题库');
     practiceDataSpy.getFavoriteQuestionBanks.and.resolveTo([bank1, bank2]);
     practiceDataSpy.getMistakeQuestionBanks.and.resolveTo([bank1, bank2]);
     practiceDataSpy.getFavoriteKnowledgePoints.and.resolveTo(sampleTree);

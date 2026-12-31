@@ -467,6 +467,8 @@ describe('PracticeDataService - knowledge points & offline cache v2', () => {
     // Undownloaded banks from user package must NOT appear as downloaded in /question-banks
     const downloadedBanks = await service.getQuestionBanks({ skipCount: 0, maxResultCount: 10 });
     expect(downloadedBanks.totalCount).toBe(0);
+    await expectAsync(service.getQuestionBankDetail(bankId)).toBeRejected();
+    expect(await service.getQuestionBankTitle(bankId)).toBe('数据结构题库');
 
     // Bank summaries & counts
     const favBanks = await service.getFavoriteQuestionBanks();

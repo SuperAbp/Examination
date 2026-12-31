@@ -93,37 +93,7 @@ namespace SuperAbp.Exam.QuestionManagement.Questions
         private async Task<List<Guid>> GetKnowledgePointSubtreeIdsAsync(Guid? questionBankId, Guid rootKnowledgePointId)
         {
             List<KnowledgePoint> knowledgePoints = await KnowledgePointRepository.GetListAsync(questionBankId: questionBankId);
-            if (knowledgePoints.All(kp => kp.Id != rootKnowledgePointId))
-            {
-                return [];
-            }
-
-            Dictionary<Guid, List<Guid>> childrenByParent = knowledgePoints
-                .Where(kp => kp.ParentId.HasValue)
-                .GroupBy(kp => kp.ParentId!.Value)
-                .ToDictionary(g => g.Key, g => g.Select(kp => kp.Id).ToList());
-
-            HashSet<Guid> result = [];
-            Queue<Guid> queue = new();
-            queue.Enqueue(rootKnowledgePointId);
-            while (queue.Count > 0)
-            {
-                Guid current = queue.Dequeue();
-                if (!result.Add(current))
-                {
-                    continue;
-                }
-
-                if (childrenByParent.TryGetValue(current, out var children))
-                {
-                    foreach (Guid childId in children)
-                    {
-                        queue.Enqueue(childId);
-                    }
-                }
-            }
-
-            return result.ToList();
+            return KnowledgePointTreeHelper.CollectSubtreeIds(knowledgePoints, rootKnowledgePointId);
         }
 
         public virtual async Task<QuestionDetailDto> GetAsync(Guid id)

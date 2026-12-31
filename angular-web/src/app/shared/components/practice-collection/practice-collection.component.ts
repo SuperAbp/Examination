@@ -162,8 +162,7 @@ export class PracticeCollectionComponent implements OnInit {
 
   private async loadScopedBankTitle(bankId: string): Promise<void> {
     try {
-      const { detail } = await this.practiceData.getQuestionBankDetail(bankId);
-      this.bankTitle = detail.title ?? '';
+      this.bankTitle = await this.practiceData.getQuestionBankTitle(bankId);
     } catch {
       this.bankTitle = '';
     }
