@@ -3,11 +3,28 @@ on:
   pull_request:
     branches:
       - main
-    paths:
-      - 'aspnet-core/**'
-      - '.github/workflows/build-and-test.yml'
+
+permissions:
+  contents: read
+  pull-requests: read
+
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+    steps:
+    - uses: dorny/paths-filter@v3
+      id: filter
+      with:
+        filters: |
+          backend:
+            - 'aspnet-core/**'
+            - '.github/workflows/build-and-test.yml'
+
   build-test:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -50,3 +67,20 @@ jobs:
       run: dotnet test --no-build --no-restore
       working-directory: ./aspnet-core
       shell: pwsh
+
+  ci-gate:
+    needs: [changes, build-test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+    - name: Verify required jobs
+      run: |
+        if [ "${{ needs.changes.result }}" != "success" ]; then
+          echo "changes job did not succeed: ${{ needs.changes.result }}"
+          exit 1
+        fi
+        if [ "${{ needs.build-test.result }}" != "success" ] && [ "${{ needs.build-test.result }}" != "skipped" ]; then
+          echo "build-test job did not pass: ${{ needs.build-test.result }}"
+          exit 1
+        fi
+        echo "All checks passed (changes=${{ needs.changes.result }}, build-test=${{ needs.build-test.result }})."
