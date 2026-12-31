@@ -112,4 +112,14 @@ describe('MyFavoritesTrainComponent', () => {
     expect(practiceDataSpy.getQuestionIds).not.toHaveBeenCalled();
     expect(practiceDataSpy.getTrainings).not.toHaveBeenCalled();
   });
+
+  it('renders empty state when favorites list is empty', async () => {
+    const { fixture, component } = setup({});
+    practiceDataSpy.getQuestionIds.and.resolveTo([]);
+
+    await component.ngOnInit();
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('暂无题目');
+  });
 });

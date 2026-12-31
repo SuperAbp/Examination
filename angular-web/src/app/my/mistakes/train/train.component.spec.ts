@@ -115,4 +115,14 @@ describe('MistakesTrainComponent', () => {
     expect(practiceDataSpy.getMistakesList).not.toHaveBeenCalled();
     expect(practiceDataSpy.getTrainings).not.toHaveBeenCalled();
   });
+
+  it('renders empty state when mistakes list is empty', async () => {
+    const { fixture, component } = setup({});
+    practiceDataSpy.getMistakesList.and.resolveTo({ items: [], totalCount: 0 });
+
+    await component.ngOnInit();
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('暂无题目');
+  });
 });

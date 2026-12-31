@@ -3,7 +3,11 @@ import { ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { GetTrainsInput, TrainingListDto } from '@proxy/training-management';
 import { TrainComponent, TrainConfig } from '@shared/components/train';
-import { buildTrainingPositionKey, TrainingSource } from '../../../offline/offline-db';
+import {
+  buildTrainingPositionKey,
+  parseOptionalIntParam,
+  TrainingSource,
+} from '../../../offline/offline-db';
 import { PracticeDataService } from '../../../offline/practice-data.service';
 
 @Component({
@@ -29,30 +33,18 @@ export class MistakesTrainComponent implements OnInit {
 
   constructor() {
     this.activatedRoute.queryParams.subscribe(queryParams => {
-      const rawType = queryParams['type'];
-      this.type = rawType !== undefined && rawType !== '' ? +rawType : undefined;
+      this.type = parseOptionalIntParam(queryParams['type']);
       this.questionId = queryParams['questionId'];
       this.questionContent = queryParams['questionContent'];
     });
   }
 
   async ngOnInit(): Promise<void> {
-    this.trainConfig = {
-      trainingSource: TrainingSource.Mistake,
-      title: this.localizationService.instant('::Menu:MyMistake'),
-      positionKey: buildTrainingPositionKey({
-        source: TrainingSource.Mistake,
-        questionId: this.questionId,
-        type: this.type,
-        questionContent: this.questionContent,
-      }),
-    };
-
     if (this.questionId) {
       const [questionDetail, trainingResult] = await Promise.all([
         this.practiceData.getQuestionDetail(this.questionId),
         this.practiceData.getTrainings({
-          trainingSource: 3,
+          trainingSource: TrainingSource.Mistake,
         } as GetTrainsInput),
       ]);
       if (questionDetail) {
@@ -67,7 +59,7 @@ export class MistakesTrainComponent implements OnInit {
           maxResultCount: 1000,
         }),
         this.practiceData.getTrainings({
-          trainingSource: 3,
+          trainingSource: TrainingSource.Mistake,
         } as GetTrainsInput),
       ]);
 
@@ -76,6 +68,17 @@ export class MistakesTrainComponent implements OnInit {
         .filter((id): id is string => Boolean(id));
       this.trainingRecords = trainingResult.items ?? [];
     }
+
+    this.trainConfig = {
+      trainingSource: TrainingSource.Mistake,
+      title: this.localizationService.instant('::Menu:MyMistake'),
+      positionKey: buildTrainingPositionKey({
+        source: TrainingSource.Mistake,
+        questionId: this.questionId,
+        type: this.type,
+        questionContent: this.questionContent,
+      }),
+    };
     this.cdr.markForCheck();
   }
 

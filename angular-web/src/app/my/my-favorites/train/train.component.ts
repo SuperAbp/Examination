@@ -4,7 +4,11 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { GetQuestionsInput } from '@proxy/question-management/questions';
 import { GetTrainsInput, TrainingListDto } from '@proxy/training-management';
 import { TrainComponent, TrainConfig } from '@shared/components/train';
-import { buildTrainingPositionKey, TrainingSource } from '../../../offline/offline-db';
+import {
+  buildTrainingPositionKey,
+  parseOptionalIntParam,
+  TrainingSource,
+} from '../../../offline/offline-db';
 import { PracticeDataService } from '../../../offline/practice-data.service';
 
 @Component({
@@ -30,25 +34,13 @@ export class MyFavoritesTrainComponent implements OnInit {
 
   constructor() {
     this.activatedRoute.queryParams.subscribe(queryParams => {
-      const rawType = queryParams['type'];
-      this.type = rawType !== undefined && rawType !== '' ? +rawType : undefined;
+      this.type = parseOptionalIntParam(queryParams['type']);
       this.questionId = queryParams['questionId'];
       this.questionContent = queryParams['questionContent'];
     });
   }
 
   async ngOnInit(): Promise<void> {
-    this.trainConfig = {
-      trainingSource: TrainingSource.Favorite,
-      title: this.localizationService.instant('::MyFavorite'),
-      positionKey: buildTrainingPositionKey({
-        source: TrainingSource.Favorite,
-        questionId: this.questionId,
-        type: this.type,
-        questionContent: this.questionContent,
-      }),
-    };
-
     const getQuestionsInput: GetQuestionsInput = {
       isFavorite: true,
       questionType: this.type,
@@ -65,10 +57,20 @@ export class MyFavoritesTrainComponent implements OnInit {
     const [questionIds, trainingResult] = await Promise.all([
       this.practiceData.getQuestionIds(getQuestionsInput),
       this.practiceData.getTrainings({
-        trainingSource: 2,
+        trainingSource: TrainingSource.Favorite,
       } as GetTrainsInput),
     ]);
 
+    this.trainConfig = {
+      trainingSource: TrainingSource.Favorite,
+      title: this.localizationService.instant('::MyFavorite'),
+      positionKey: buildTrainingPositionKey({
+        source: TrainingSource.Favorite,
+        questionId: this.questionId,
+        type: this.type,
+        questionContent: this.questionContent,
+      }),
+    };
     this.questionIds = questionIds;
     this.trainingRecords = trainingResult.items ?? [];
     this.cdr.markForCheck();

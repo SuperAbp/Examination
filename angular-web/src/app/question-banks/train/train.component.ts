@@ -8,6 +8,7 @@ import { TrainComponent, TrainConfig } from '@shared/components/train';
 import { findKnowledgePointName } from '../../offline/knowledge-point-tree.util';
 import {
   buildTrainingPositionKey,
+  parseOptionalIntParam,
   TrainingSource,
 } from '../../offline/offline-db';
 import { PracticeDataService } from '../../offline/practice-data.service';
@@ -40,8 +41,7 @@ export class QuestionBanksTrainComponent implements OnInit {
       this.questionBankId = params['id'];
     });
     this.activatedRoute.queryParams.subscribe(queryParams => {
-      const rawType = queryParams['type'];
-      this.type = rawType !== undefined && rawType !== '' ? +rawType : undefined;
+      this.type = parseOptionalIntParam(queryParams['type']);
 
       this.knowledgePointId = queryParams['knowledgePointId'] || undefined;
       this.knowledgePointName = queryParams['knowledgePointName'] || undefined;

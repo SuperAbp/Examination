@@ -15,6 +15,8 @@ export interface OfflineUserSnapshot {
   savedAt: string;
 }
 
+export const ACTIVE_USER_META_KEY = 'activeUser';
+
 export const OFFLINE_PACKAGE_SCHEMA_VERSION = 2;
 
 export const PracticeMode = {
@@ -49,6 +51,10 @@ export type TrainingPositionScope =
       type?: number;
       questionContent?: string;
     };
+
+export function parseOptionalIntParam(raw: unknown): number | undefined {
+  return raw !== undefined && raw !== null && raw !== '' ? +raw : undefined;
+}
 
 export function buildTrainingPositionKey(scope: TrainingPositionScope): string | undefined {
   if (scope.source === TrainingSource.QuestionBank) {

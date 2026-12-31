@@ -1,4 +1,4 @@
-import { ListResultDto, PagedResultDto } from '@abp/ng.core';
+import { ConfigStateService, ListResultDto, PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
 import {
   FavoriteService,
@@ -25,6 +25,7 @@ import {
   flattenKnowledgePointTree,
 } from './knowledge-point-tree.util';
 import {
+  ACTIVE_USER_META_KEY,
   needsPackageSchemaUpgrade,
   OFFLINE_PACKAGE_SCHEMA_VERSION,
   offlineDb,
@@ -58,6 +59,7 @@ export class PracticeDataService {
   private readonly offlinePracticeService = inject(OfflinePracticeService);
   private readonly connectivity = inject(ServerConnectivityService);
   private readonly offlineSync = inject(OfflineSyncService);
+  private readonly configState = inject(ConfigStateService, { optional: true });
   private readonly bankCacheUpdatedSubject = new Subject<string>();
   readonly bankCacheUpdated$ = this.bankCacheUpdatedSubject.asObservable();
 
@@ -799,7 +801,13 @@ export class PracticeDataService {
   }
 
   private async resolveTrainingPositionMetaKey(positionKey: string): Promise<string> {
-    const record = await offlineDb.meta.get('activeUser');
+    const currentUser = this.configState?.getDeep('currentUser');
+    if (currentUser?.isAuthenticated && currentUser.id) {
+      const tenantId = this.configState?.getDeep('currentTenant.id') ?? 'host';
+      return `trainingPosition:${tenantId}:${currentUser.id}:${positionKey}`;
+    }
+
+    const record = await offlineDb.meta.get(ACTIVE_USER_META_KEY);
     const snapshot = record?.value as OfflineUserSnapshot | undefined;
     const tenantId = snapshot?.tenantId ?? 'host';
     const userId = snapshot?.userId ?? 'anonymous';

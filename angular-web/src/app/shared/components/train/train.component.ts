@@ -46,22 +46,7 @@ export interface TrainConfig {
   ],
 })
 export class TrainComponent implements OnChanges {
-  private _config!: TrainConfig;
-
-  @Input()
-  set config(value: TrainConfig) {
-    this._config = value;
-    if (value) {
-      if (this.selectedQuestionId) {
-        this.showAnalysis = this.shouldShowAnalysis(this.selectedQuestionId);
-      }
-      this.rebuildActiveQuestionStatusSets();
-    }
-  }
-  get config(): TrainConfig {
-    return this._config;
-  }
-
+  @Input() config!: TrainConfig;
   @Input() questionIds: string[] = [];
   @Input() trainingRecords: TrainingListDto[] = [];
   @Output() backClick = new EventEmitter<void>();

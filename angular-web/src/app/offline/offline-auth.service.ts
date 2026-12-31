@@ -2,10 +2,8 @@ import { AuthService, ConfigStateService } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
 import { OAuthService } from 'angular-oauth2-oidc';
 import { BehaviorSubject, from, switchMap } from 'rxjs';
-import { offlineDb, OfflineUserSnapshot } from './offline-db';
+import { ACTIVE_USER_META_KEY, offlineDb, OfflineUserSnapshot } from './offline-db';
 import { ServerConnectivityService } from './server-connectivity.service';
-
-const ACTIVE_USER_KEY = 'activeUser';
 
 @Injectable({
   providedIn: 'root',
@@ -68,7 +66,7 @@ export class OfflineAuthService {
 
   async loadSnapshot(): Promise<OfflineUserSnapshot | null> {
     try {
-      const record = await offlineDb.meta.get(ACTIVE_USER_KEY);
+      const record = await offlineDb.meta.get(ACTIVE_USER_META_KEY);
       const snapshot = (record?.value as OfflineUserSnapshot) ?? null;
       this.snapshotSubject.next(snapshot);
       return snapshot;
@@ -81,7 +79,7 @@ export class OfflineAuthService {
   async saveSnapshot(snapshot: OfflineUserSnapshot): Promise<void> {
     try {
       await offlineDb.meta.put({
-        key: ACTIVE_USER_KEY,
+        key: ACTIVE_USER_META_KEY,
         value: snapshot,
         updatedAt: snapshot.savedAt,
       });
