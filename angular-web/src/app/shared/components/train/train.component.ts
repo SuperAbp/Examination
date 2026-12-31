@@ -20,7 +20,7 @@ import { SingleChoiceComponent } from '@shared/components/single-choice/single-c
 import { MultipleChoiceComponent } from '@shared/components/multiple-choice/multiple-choice.component';
 import { FillBlankComponent } from '@shared/components/fill-blank/fill-blank.component';
 import { AnswerSubmission } from '@shared/components/choice-answer';
-import { parseTimestampMs, PracticeMode } from '../../../offline/offline-db';
+import { parseTimestampMs, PracticeMode, PracticeModeValue } from '../../../offline/offline-db';
 import { PracticeDataService } from '../../../offline/practice-data.service';
 
 export interface TrainConfig {
@@ -46,10 +46,31 @@ export interface TrainConfig {
   ],
 })
 export class TrainComponent implements OnChanges {
-  @Input() config!: TrainConfig;
+  private _config!: TrainConfig;
+
+  @Input()
+  set config(value: TrainConfig) {
+    this._config = value;
+    if (value) {
+      this.currentMode =
+        value.mode === PracticeMode.Memorize ? PracticeMode.Memorize : PracticeMode.Practice;
+      if (this.selectedQuestionId) {
+        this.showAnalysis = this.shouldShowAnalysis(this.selectedQuestionId);
+      }
+      this.rebuildActiveQuestionStatusSets();
+    }
+  }
+  get config(): TrainConfig {
+    return this._config;
+  }
+
   @Input() questionIds: string[] = [];
   @Input() trainingRecords: TrainingListDto[] = [];
   @Output() backClick = new EventEmitter<void>();
+  @Output() modeChange = new EventEmitter<PracticeModeValue>();
+
+  readonly PracticeMode = PracticeMode;
+  currentMode: PracticeModeValue = PracticeMode.Practice;
 
   selectedQuestion: QuestionDetailDto;
   selectedQuestionId: string;
@@ -60,6 +81,7 @@ export class TrainComponent implements OnChanges {
   incorrectQuestionIds: Set<string> = new Set();
   private activeCorrectQuestionIds: Set<string> = new Set();
   private activeIncorrectQuestionIds: Set<string> = new Set();
+  private readonly emptyAnswerSet = new Set<string>();
   trainingRecordIds: Map<string, string> = new Map();
 
   private readonly practiceData = inject(PracticeDataService);
@@ -94,6 +116,24 @@ export class TrainComponent implements OnChanges {
     if (changes['trainingRecords'] || changes['questionIds'] || changes['config']) {
       this.rebuildActiveQuestionStatusSets();
     }
+  }
+
+  setMode(mode: PracticeModeValue): void {
+    if (this.currentMode === mode) {
+      return;
+    }
+    this.currentMode = mode;
+    this.showAnalysis = this.shouldShowAnalysis(this.selectedQuestionId);
+    this.rebuildActiveQuestionStatusSets();
+    this.modeChange.emit(mode);
+    this.cdr.markForCheck();
+  }
+
+  private shouldShowAnalysis(questionId?: string): boolean {
+    if (this.currentMode === PracticeMode.Memorize) {
+      return true;
+    }
+    return Boolean(questionId && this.answerMap.get(questionId)?.submitted);
   }
 
   private initializeTrainingRecords(): void {
@@ -152,7 +192,7 @@ export class TrainComponent implements OnChanges {
 
   private selectInitialQuestion(lastTrainedQuestionId: string | null): void {
     // mode为1(背题模式)时，从第一题开始；否则跳转到最新答题
-    if (this.config.mode === PracticeMode.Memorize) {
+    if (this.currentMode === PracticeMode.Memorize) {
       if (this.questionIds.length > 0) {
         this.onQuestionNumberSelected(this.questionIds[0]);
       }
@@ -171,9 +211,7 @@ export class TrainComponent implements OnChanges {
 
   async onQuestionNumberSelected(questionId: string): Promise<void> {
     this.selectedQuestionId = questionId;
-
-    const savedState = this.answerMap.get(questionId);
-    this.showAnalysis = savedState?.submitted || false;
+    this.showAnalysis = this.shouldShowAnalysis(questionId);
 
     try {
       this.selectedQuestion = await this.practiceData.getQuestionDetail(questionId);
@@ -183,9 +221,7 @@ export class TrainComponent implements OnChanges {
 
     await this.checkFavoriteState(questionId);
 
-    if (this.config.mode === PracticeMode.Memorize) {
-      this.showAnalysis = true;
-    }
+    this.showAnalysis = this.shouldShowAnalysis(questionId);
     this.cdr.markForCheck();
   }
 
@@ -222,6 +258,7 @@ export class TrainComponent implements OnChanges {
       this.correctQuestionIds.delete(this.selectedQuestionId);
     }
     this.rebuildActiveQuestionStatusSets();
+    this.cdr.markForCheck();
 
     const trainingRecordId = this.trainingRecordIds.get(this.selectedQuestionId);
 
@@ -246,7 +283,7 @@ export class TrainComponent implements OnChanges {
 
   selectedMultipleChoiceAnswerIds(): Set<string> {
     const savedState = this.answerMap.get(this.selectedQuestionId);
-    return savedState?.answers || new Set<string>();
+    return savedState?.answers || this.emptyAnswerSet;
   }
 
   selectedFillBlankAnswers(): string[] {
@@ -312,7 +349,7 @@ export class TrainComponent implements OnChanges {
   }
 
   private rebuildActiveQuestionStatusSets(): void {
-    if (!this.config || this.config.mode === PracticeMode.Memorize) {
+    if (!this.config || this.currentMode === PracticeMode.Memorize) {
       this.activeCorrectQuestionIds = new Set();
       this.activeIncorrectQuestionIds = new Set();
       return;

@@ -56,39 +56,10 @@
       <p>{{ questionBank.remark }}</p>
     </div>
 
-    <div class="section mode-section">
-      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
-        <div class="d-flex align-items-center gap-3 flex-wrap">
-          <h2 class="mb-0">练习模式</h2>
-          <div class="btn-group" role="group" aria-label="练习模式切换">
-            <button
-              type="button"
-              class="btn btn-sm"
-              [class.btn-primary]="practiceMode === PracticeMode.Practice"
-              [class.btn-outline-primary]="practiceMode !== PracticeMode.Practice"
-              (click)="setPracticeMode(PracticeMode.Practice)"
-            >
-              练题模式
-            </button>
-            <button
-              type="button"
-              class="btn btn-sm"
-              [class.btn-primary]="practiceMode === PracticeMode.Memorize"
-              [class.btn-outline-primary]="practiceMode !== PracticeMode.Memorize"
-              (click)="setPracticeMode(PracticeMode.Memorize)"
-            >
-              背题模式
-            </button>
-          </div>
-        </div>
-        <small class="text-muted">切换后应用于下方所有练习入口</small>
-      </div>
-    </div>
-
     <div class="section">
       <h2>全量练习</h2>
       <button type="button" class="btn btn-primary" (click)="startFull()">
-        {{ practiceMode === PracticeMode.Memorize ? '全量背题' : '开始全量练习' }}
+        开始全量练习
       </button>
     </div>
 
@@ -167,7 +138,7 @@
             [disabled]="node.questionCount === 0"
             (click)="startByKnowledgePoint(node)"
           >
-            {{ practiceMode === PracticeMode.Memorize ? '背题' : '开始练习' }}
+            开始练习
           </button>
         </div>
       </div>

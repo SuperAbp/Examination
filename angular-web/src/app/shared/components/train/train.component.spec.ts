@@ -22,8 +22,12 @@ describe('TrainComponent', () => {
       questionBankId: 'bank-1',
       questionType: 0,
       content: `题干-${id}`,
+      analysis: `解析-${id}`,
       knowledgePoints: ['线性表', '链表'],
-      options: [],
+      options: [
+        { id: `${id}-opt-1`, content: '选项A', right: true, sort: 0 },
+        { id: `${id}-opt-2`, content: '选项B', right: false, sort: 1 },
+      ],
     }));
     practiceDataSpy.isFavorite.and.resolveTo(false);
 
@@ -126,5 +130,176 @@ describe('TrainComponent', () => {
     fixture.detectChanges();
 
     expect(component.selectedQuestionId).toBe('q-1');
+  });
+
+  it('switches from 练题模式 to 背题模式 in header: stays on current question, shows analysis without saving record, hides card/mobile stats, and emits modeChange', async () => {
+    const fixture = TestBed.createComponent(TrainComponent);
+    const component = fixture.componentInstance;
+    const emittedModes: number[] = [];
+    component.modeChange.subscribe(mode => emittedModes.push(mode));
+
+    component.config = { title: '数据结构 · 链表', mode: 0, trainingSource: 1 };
+    component.questionIds = ['q-1', 'q-2'];
+    component.trainingRecords = [
+      {
+        id: 't-1',
+        questionId: 'q-1',
+        questionBankId: 'bank-1',
+        trainingSource: 1,
+        right: true,
+        updatedAt: '2026-07-01T10:00:00Z',
+      },
+    ];
+
+    component.ngOnChanges({
+      config: new SimpleChange(undefined, component.config, true),
+      trainingRecords: new SimpleChange([], component.trainingRecords, true),
+      questionIds: new SimpleChange([], component.questionIds, true),
+    });
+
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    // Move to q-2 (unsubmitted)
+    await component.onQuestionNumberSelected('q-2');
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(component.selectedQuestionId).toBe('q-2');
+    expect(host.textContent).not.toContain('解析-q-2');
+    expect(host.querySelector('.mobile-status-bar .stats-info')).not.toBeNull();
+    expect(component.getCorrectQuestionIds().size).toBe(1);
+
+    const memorizeBtn = Array.from(host.querySelectorAll('.card-header button')).find(btn =>
+      btn.textContent?.includes('背题'),
+    ) as HTMLButtonElement | undefined;
+    expect(memorizeBtn).toBeTruthy();
+
+    memorizeBtn!.click();
+    fixture.detectChanges();
+
+    expect(emittedModes).toEqual([1]);
+    expect(component.selectedQuestionId).toBe('q-2');
+    expect(component.isOptionDisabled()).toBeTrue();
+    expect(host.textContent).toContain('解析-q-2');
+    expect(practiceDataSpy.saveTrainingAnswer).not.toHaveBeenCalled();
+    expect(component.getCorrectQuestionIds().size).toBe(0);
+    expect(component.getIncorrectQuestionIds().size).toBe(0);
+    expect(host.querySelector('.mobile-status-bar .stats-info')).toBeNull();
+  });
+
+  it('switching unsubmitted question to 背题模式 and back to 练题模式 preserves draft answers, re-enables answering, and restores card/mobile stats', async () => {
+    practiceDataSpy.getQuestionDetail.and.callFake(async (id: string) => ({
+      id,
+      questionBankId: 'bank-1',
+      questionType: 1, // MultiSelect
+      content: `多选题-${id}`,
+      analysis: `多选解析-${id}`,
+      knowledgePoints: ['线性表'],
+      options: [
+        { id: `${id}-opt-1`, content: '选项A', right: true, sort: 0 },
+        { id: `${id}-opt-2`, content: '选项B', right: true, sort: 1 },
+        { id: `${id}-opt-3`, content: '选项C', right: false, sort: 2 },
+      ],
+    }));
+
+    const fixture = TestBed.createComponent(TrainComponent);
+    const component = fixture.componentInstance;
+    const emittedModes: number[] = [];
+    component.modeChange.subscribe(mode => emittedModes.push(mode));
+
+    component.config = { title: '数据结构', mode: 0, trainingSource: 1 };
+    component.questionIds = ['q-1', 'q-2'];
+    component.trainingRecords = [
+      {
+        id: 't-1',
+        questionId: 'q-1',
+        questionBankId: 'bank-1',
+        trainingSource: 1,
+        right: false,
+        updatedAt: '2026-07-01T10:00:00Z',
+      },
+    ];
+
+    component.ngOnChanges({
+      trainingRecords: new SimpleChange([], component.trainingRecords, true),
+      questionIds: new SimpleChange([], component.questionIds, true),
+    });
+
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    // Select q-2 and stage a draft multi-choice answer without submitting
+    await component.onQuestionNumberSelected('q-2');
+    component.onAnswerChanged('q-2-opt-1');
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const getBtn = (label: string) =>
+      Array.from(host.querySelectorAll('.card-header button')).find(btn =>
+        btn.textContent?.includes(label),
+      ) as HTMLButtonElement;
+
+    // Switch to 背题模式
+    getBtn('背题').click();
+    fixture.detectChanges();
+    expect(host.textContent).toContain('多选解析-q-2');
+    expect(component.isOptionDisabled()).toBeTrue();
+
+    // Clicking 背题 again is a no-op
+    getBtn('背题').click();
+    expect(emittedModes).toEqual([1]);
+
+    // Switch back to 练题模式
+    getBtn('练题').click();
+    fixture.detectChanges();
+
+    expect(emittedModes).toEqual([1, 0]);
+    expect(component.selectedQuestionId).toBe('q-2');
+    expect(component.isOptionDisabled()).toBeFalse();
+    expect(host.textContent).not.toContain('多选解析-q-2');
+    expect(Array.from(component.selectedMultipleChoiceAnswerIds())).toEqual(['q-2-opt-1']);
+    expect(component.getIncorrectQuestionIds().size).toBe(1);
+    expect(host.querySelector('.mobile-status-bar .stats-info')).not.toBeNull();
+  });
+
+  it('keeps submitted result and analysis when switching between 练题模式 and 背题模式 on an in-session submitted question', async () => {
+    practiceDataSpy.saveTrainingAnswer.and.resolveTo({ id: 't-new' } as any);
+
+    const fixture = TestBed.createComponent(TrainComponent);
+    const component = fixture.componentInstance;
+
+    component.config = { title: '数据结构', mode: 0, trainingSource: 1 };
+    component.questionIds = ['q-1'];
+    component.trainingRecords = [];
+
+    component.ngOnChanges({
+      trainingRecords: new SimpleChange([], component.trainingRecords, true),
+      questionIds: new SimpleChange([], component.questionIds, true),
+    });
+
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    // Submit q-1 in 练题模式
+    component.onSubmitted({ answers: new Set(['q-1-opt-1']), isCorrect: true });
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const getBtn = (label: string) =>
+      Array.from(host.querySelectorAll('.card-header button')).find(btn =>
+        btn.textContent?.includes(label),
+      ) as HTMLButtonElement;
+
+    getBtn('背题').click();
+    fixture.detectChanges();
+    expect(host.textContent).toContain('解析-q-1');
+    expect(component.isOptionDisabled()).toBeTrue();
+
+    getBtn('练题').click();
+    fixture.detectChanges();
+    expect(host.textContent).toContain('解析-q-1');
+    expect(component.isOptionDisabled()).toBeTrue();
+    expect(component.getCorrectQuestionIds().has('q-1')).toBeTrue();
   });
 });

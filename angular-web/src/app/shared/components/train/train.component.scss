@@ -7,6 +7,10 @@ h1 {
   align-items: center;
 }
 
+.min-w-0 {
+  min-width: 0;
+}
+
 // 移动端底部状态栏
 .mobile-status-bar {
   display: none;

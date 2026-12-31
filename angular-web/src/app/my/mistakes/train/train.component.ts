@@ -3,6 +3,7 @@ import { ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { GetTrainsInput, TrainingListDto } from '@proxy/training-management';
 import { TrainComponent, TrainConfig } from '@shared/components/train';
+import { PracticeMode, PracticeModeValue } from '../../../offline/offline-db';
 import { PracticeDataService } from '../../../offline/practice-data.service';
 
 @Component({
@@ -13,7 +14,7 @@ import { PracticeDataService } from '../../../offline/practice-data.service';
   imports: [TrainComponent],
 })
 export class MistakesTrainComponent implements OnInit {
-  mode: number;
+  mode: PracticeModeValue = PracticeMode.Practice;
   type?: number;
   questionId?: string;
   questionContent?: string;
@@ -29,7 +30,11 @@ export class MistakesTrainComponent implements OnInit {
 
   constructor() {
     this.activatedRoute.queryParams.subscribe(queryParams => {
-      this.mode = +queryParams['mode'];
+      const rawMode = queryParams['mode'];
+      this.mode =
+        rawMode !== undefined && rawMode !== '' && +rawMode === PracticeMode.Memorize
+          ? PracticeMode.Memorize
+          : PracticeMode.Practice;
       this.type = queryParams['type'] ? +queryParams['type'] : undefined;
       this.questionId = queryParams['questionId'];
       this.questionContent = queryParams['questionContent'];
@@ -72,6 +77,20 @@ export class MistakesTrainComponent implements OnInit {
       this.trainingRecords = trainingResult.items ?? [];
     }
     this.cdr.markForCheck();
+  }
+
+  onModeChange(mode: PracticeModeValue): void {
+    this.mode = mode;
+    if (this.trainConfig) {
+      this.trainConfig = { ...this.trainConfig, mode };
+    }
+    this.cdr.markForCheck();
+    void this.router.navigate([], {
+      relativeTo: this.activatedRoute,
+      queryParams: { mode },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
   }
 
   goBack(): void {

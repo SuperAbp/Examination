@@ -22,10 +22,15 @@ describe('QuestionBanksTrainComponent', () => {
       'isFavorite',
     ]);
     routerSpy = jasmine.createSpyObj<Router>('Router', ['navigate']);
-    localizationSpy = jasmine.createSpyObj<LocalizationService>('LocalizationService', ['instant']);
+    localizationSpy = jasmine.createSpyObj<LocalizationService>(
+      'LocalizationService',
+      ['instant', 'get'],
+      { currentLang: 'zh-Hans', languageChange$: of('zh-Hans') },
+    );
     localizationSpy.instant.and.callFake((key: string) =>
       key === '::QuestionType:0' ? '单选题' : key,
     );
+    localizationSpy.get.and.callFake((key: string) => of(key));
 
     practiceDataSpy.getQuestionBankDetail.and.resolveTo({
       detail: { title: '数据结构题库', contentVersion: 1 },
@@ -79,11 +84,11 @@ describe('QuestionBanksTrainComponent', () => {
     });
 
     const fixture = TestBed.createComponent(QuestionBanksTrainComponent);
-    return fixture.componentInstance;
+    return { fixture, component: fixture.componentInstance };
   }
 
   it('passes knowledgePointId to getQuestionIds and sets title to 题库标题 · 知识点名称 (resolving name when absent from queryParams)', async () => {
-    const component = setup({ mode: '0', knowledgePointId: 'kp-child' });
+    const { component } = setup({ mode: '0', knowledgePointId: 'kp-child' });
 
     await component.ngOnInit();
 
@@ -98,7 +103,7 @@ describe('QuestionBanksTrainComponent', () => {
   });
 
   it('handles type="0" cleanly and formats title as 题库标题 · 题型名称', async () => {
-    const component = setup({ mode: '1', type: '0' });
+    const { component } = setup({ mode: '1', type: '0' });
 
     await component.ngOnInit();
 
@@ -112,11 +117,45 @@ describe('QuestionBanksTrainComponent', () => {
     expect(component.trainConfig.mode).toBe(1);
   });
 
-  it('uses plain 题库标题 for full practice', async () => {
-    const component = setup({ mode: '0' });
+  it('uses plain 题库标题 for full practice and defaults to 练题模式 when mode queryParam is absent', async () => {
+    const { component } = setup({});
 
     await component.ngOnInit();
 
     expect(component.trainConfig.title).toBe('数据结构题库');
+    expect(component.trainConfig.mode).toBe(0);
+  });
+
+  it('syncs URL mode queryParam with replaceUrl when user switches mode in <app-train> without refetching questions', async () => {
+    const { fixture, component } = setup({});
+    const activatedRoute = TestBed.inject(ActivatedRoute);
+
+    await component.ngOnInit();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    practiceDataSpy.getQuestionIds.calls.reset();
+    practiceDataSpy.getTrainings.calls.reset();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const memorizeBtn = Array.from(host.querySelectorAll('.card-header button')).find(btn =>
+      btn.textContent?.includes('背题'),
+    ) as HTMLButtonElement | undefined;
+    expect(memorizeBtn).toBeTruthy();
+
+    memorizeBtn!.click();
+    fixture.detectChanges();
+
+    expect(routerSpy.navigate).toHaveBeenCalledWith([], {
+      relativeTo: activatedRoute,
+      queryParams: { mode: 1 },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+    expect(component.trainConfig.mode).toBe(1);
+    expect(practiceDataSpy.getQuestionIds).not.toHaveBeenCalled();
+    expect(practiceDataSpy.getTrainings).not.toHaveBeenCalled();
   });
 });
